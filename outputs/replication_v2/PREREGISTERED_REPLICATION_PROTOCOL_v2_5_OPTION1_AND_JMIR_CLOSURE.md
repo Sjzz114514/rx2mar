@@ -110,11 +110,11 @@ Verified via `verify_option1.py`: **46/46 Protocol v2.4 SHA-256 digests intact (
 
 ### JMIR Manuscript
 
-- `356e682cdfda4c61158db1b4e027de761b1fbc0b7d03a987ad155ea592f0a2f1`  `manuscript/rx2mar_jmir_manuscript.md`
+- `f76dd2518ed32fe4dfc6968f48c89e3e6d3995e8a68823e3411f6de524ece9f4`  `manuscript/rx2mar_jmir_manuscript.md`
 
 ### Companion Supplement & Round-3 Audit Deliverables (Additive)
 
-- `8654db4f2bd17670dc5a5c8a2813c554b241984cac5577900ddf5fef39849322`  `outputs/replication_v2/EXTENDED_METHODS_AND_SENSITIVITIES_APPENDIX.md`
+- `e5091aabbc19932bc63a58c850fbf2817009ef4606f72d2dbc7abd727d8da1d3`  `outputs/replication_v2/EXTENDED_METHODS_AND_SENSITIVITIES_APPENDIX.md`
 - `02102ee79405e893624a298a79d1d8e702cd9ead4ac9ea6567c42e19efea0808`  `outputs/tables_v2/table_s_formulary_728_selection_rationale_en.csv`
 - `de4f6b21ef535d52c0fec8ce4dfd0185725ac755bd9ac1a5ecbefa5eaa043176`  `outputs/replication_v2/table_s_11studies_design_and_adaptation_matrix.csv`
 - `dbdada07a18b091cba0e241b576c86664954acc09c89500a5ebc725dfc9c0b2b`  `outputs/replication_v2/codex_jmir_v25_round3_audit.md`
