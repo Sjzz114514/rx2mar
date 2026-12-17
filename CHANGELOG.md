@@ -2,7 +2,7 @@
 
 ## v2.1.3 (2026-12-17) — Post-Audit Package Hardening
 
-All fixes below address findings from the independent read-only code audit (`outputs/replication_v2/codex_rx2mar_code_audit.md`). **Zero changes were made to the 3 frozen bundled data resources (`src/rx2mar/data/*`, Protocol v2.4 SHA-256 digests unchanged) or the frozen analytical warehouse results.**
+All fixes below address findings from a pre-submission independent read-only code audit. **Zero changes were made to the 3 SHA-256-verified bundled data resources (`src/rx2mar/data/*`) or the frozen analytical warehouse results.**
 
 ### Critical Fixes
 - **C01 (L1 quarantine & conflict handling):** `classify_clinical_role()` now executes *before* returning `ambiguous_detail_conflict`, preserving concatenated `src_all_routes` and `STRING_AGG` `administration_type` in PostgreSQL so flushes/locks/TPN are never bypassed.
@@ -28,4 +28,4 @@ All fixes below address findings from the independent read-only code audit (`out
 - **H02 / H03:** Fixed `screen_drug_risk` unmatched-query reporting on duplicate queries and wrapped PostgreSQL temp-table cleanup in `try/finally`.
 
 ## v2.1.2 (2026-12-16)
-- Initial public release matching frozen analytical warehouse outputs and Protocol v2.4 / v2.5.
+- Initial public release matching the frozen analytical warehouse outputs and study dataset.

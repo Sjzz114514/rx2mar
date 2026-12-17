@@ -1,6 +1,6 @@
 """
 Comprehensive unit, adversarial edge-case, and live-database regression tests for `rx2mar` v2.1.2
-(covering all 26 invariants from G-Academician Section 8.2 audit + v2_41 r2 closure invariants).
+(covering all 26 invariants from independent-audit Section 8.2 audit + v2_41 r2 closure invariants).
 """
 from __future__ import annotations
 import os
@@ -408,7 +408,7 @@ def test_live_nwicu_norepinephrine_route_inheritance_and_not_given():
 
 
 # ------------------------------------------------------------------------------
-# 9. Round 2 G-Academician Adversarial Counterexample Regression Suite
+# 9. Round 2 independent-audit Adversarial Counterexample Regression Suite
 # ------------------------------------------------------------------------------
 
 def test_r2_p0_01_post_admin_pharmacy_not_state3_and_rowlevel_entertime():
@@ -674,7 +674,7 @@ def test_r2_cli_reconcile_negative_window_and_admittime_col(tmp_path, monkeypatc
 
 
 # ------------------------------------------------------------------------------
-# 10. Round 3 G-Academician Adversarial Counterexample Regression Suite
+# 10. Round 3 independent-audit Adversarial Counterexample Regression Suite
 # ------------------------------------------------------------------------------
 
 def test_r3_p0_04_nwicu_vs_mimic_dexamethasone_overlapping_parity():
@@ -762,7 +762,7 @@ def test_r3_p0_02_p0_08_p0_16_sql_and_stratum_invariants():
 
 
 # ------------------------------------------------------------------------------
-# 11. Round 4 G-Academician Adversarial Counterexample Regression Suite
+# 11. Round 4 independent-audit Adversarial Counterexample Regression Suite
 # ------------------------------------------------------------------------------
 
 def test_r4_p0_04_hydrocortisone_dexamethasone_and_insulin_cross_vendor_parity():
@@ -820,7 +820,7 @@ def test_r4_p0_13_nonestimable_aliased_covariate_and_shared_helper_parity():
         + [1] * 6 + [0] * 9
         + [1] * 5 + [0] * 10
     )
-    # Exact G-Academician Round 4 counterexample: x2 = rx * ad (non-estimable interaction!)
+    # Exact independent-audit Round 4 counterexample: x2 = rx * ad (non-estimable interaction!)
     coh = pd.DataFrame({
         "hadm_id": np.arange(n),
         "subject_id": np.arange(n),

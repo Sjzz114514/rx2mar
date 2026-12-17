@@ -43,7 +43,7 @@ def test_shared_subject_folds_arm_invariant():
 
 
 def test_full_history_ffill_immune_to_dropped_intermediate_day():
-    """Directly reproduces Codex P0-03c counterexample: dropping day 2 must NOT change day 3's ffilled value."""
+    """Directly reproduces audit counterexample: dropping day 2 must NOT change day 3's ffilled value."""
     m = _load("v2_43_mod", SCRIPTS / "v2_43_replicate_R11_bolton_ivos.py")
     # Day 1 = 10, Day 2 = 20, Day 3 = NaN
     X_hist = np.array([[10.0], [20.0], [np.nan]], dtype=np.float32)

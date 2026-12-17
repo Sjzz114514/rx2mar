@@ -424,7 +424,7 @@ def test_v19_residual_caveats_and_secondary_ci_nan_elimination(tmp_path: Path):
 
 
 def test_v21_nr32_p0_05_attenuation_sign_flip_and_db_boot_counts(tmp_path: Path):
-    """Regression suite covering ALL 4 G-Academician v2.0 P0-05 adversarial NR3-2 counterexamples."""
+    """Regression suite covering ALL 4 independent-audit v2.0 P0-05 adversarial NR3-2 counterexamples."""
     # Case 1: Arm D crude RD = -7.500 (stronger magnitude, NOT attenuation!), NWICU ICU sign flip (+0.135 -> -0.164), NWICU B=500
     c1 = tmp_path / "c1"
     c1.mkdir()
@@ -477,7 +477,7 @@ def test_v21_nr32_p0_05_attenuation_sign_flip_and_db_boot_counts(tmp_path: Path)
 
 
 def test_v22_strict_diag_counts_and_zero_boundary_distinction(tmp_path: Path):
-    """Regression suite covering ALL 3 G-Academician v2.1 P0-05 newly demonstrated counterexamples."""
+    """Regression suite covering ALL 3 independent-audit v2.1 P0-05 newly demonstrated counterexamples."""
     c = tmp_path / "c_v22"
     c.mkdir()
     for fp in OUT_DIR.glob("*.csv"):
@@ -520,7 +520,7 @@ def test_v22_strict_diag_counts_and_zero_boundary_distinction(tmp_path: Path):
 
 
 def test_v23_full_precision_sign_zero_origin_and_tq_csv_mutations(tmp_path: Path):
-    """Regression suite covering ALL G-Academician v2.2 P0-05A/B (+-0.0004, 0->nonzero) & P0-01 CSV mutations."""
+    """Regression suite covering ALL independent-audit v2.2 P0-05A/B (+-0.0004, 0->nonzero) & P0-01 CSV mutations."""
     mod = _load_builder()
 
     def _run_nw_icu_case(name: str, a_val: float, c_val: float, hosp_a: float | None = None, hosp_c: float | None = None, mutate_tq: bool = False):

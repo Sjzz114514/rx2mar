@@ -84,7 +84,7 @@ def main():
 
     df.to_csv(OUT_DIR / "prisma_stage1_master.csv", index=False)
 
-    # Export compact text/jsonl packets for fast, accurate Dual Screening (Coder 1 + G-Academician Coder 2!)
+    # Export compact text/jsonl packets for fast, accurate Dual Screening (Coder 1 + independent-audit Coder 2!)
     lines = []
     for idx, r in cand.reset_index(drop=True).iterrows():
         abst_short = re.sub(r"\s+", " ", str(r.get("abstract", "") or ""))[:650]

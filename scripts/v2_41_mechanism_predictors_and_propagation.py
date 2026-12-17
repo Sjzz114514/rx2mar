@@ -1,6 +1,6 @@
 """
 rx2mar v2.1.2 Exploratory Mechanistic Analysis, Propagation Diagnostics, & Exact Containment Bounds
-(Additive v2.4 Closure — Closes ALL G-Academician P0-14, P0-15, P0-16 & P1-18..P1-24 Findings;
+(Additive v2.4 Closure — Closes ALL independent-audit P0-14, P0-15, P0-16 & P1-18..P1-24 Findings;
 ZERO Modifications to Certified v2.3 Replication/Warehouse Artifacts).
 
 Three transparent, non-overstated analytical modules:

@@ -1,5 +1,5 @@
 """
-Adversarial regression suite for rx2mar v2.1.3 (closing all Codex read-only audit findings).
+Adversarial regression suite for rx2mar v2.1.3 (closing all pre-submission read-only audit findings).
 Covers C01-C13, M01, M03-M08, M10-M12, H02, and H04 without modifying frozen Protocol v2.4 files.
 """
 from __future__ import annotations

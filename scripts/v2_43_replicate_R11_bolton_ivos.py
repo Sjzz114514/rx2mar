@@ -6,7 +6,7 @@ Title: "Personalising intravenous to oral antibiotic switch decision making thro
 
 Why rescued in v2.4:
   Prior v1.2 exclusion inaccurately described this repository as starting from pre-extracted CSVs and as a
-  same-group predecessor to R2 (PMC13635169, UCL, 2026). Independent forensic audit (G-Academician) verified
+  same-group predecessor to R2 (PMC13635169, UCL, 2026). Independent forensic audit (independent-audit) verified
   zero overlapping authors between Bolton 2024 (6 Imperial authors) and Ross 2026 (7 UCL authors), and
   confirmed end-to-end MIMIC-IV cohort/label construction starting directly from `mimiciv_derived.antibiotic`
   (backed by `hosp.prescriptions`) plus ICU vital signs and `Model_simplex` (`nn_model_simplex.py`).
