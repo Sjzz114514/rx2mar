@@ -24,8 +24,13 @@ from scipy import stats
 import statsmodels.api as sm
 
 
-def _to_dec(x: float) -> Decimal:
-    return Decimal(f"{float(x):.4f}")
+def _to_dec(x) -> Decimal:
+    """Convert numeric or string creatinine value to exact Decimal without 4-decimal rounding (C11)."""
+    if isinstance(x, Decimal):
+        return x
+    if isinstance(x, str):
+        return Decimal(x.strip())
+    return Decimal(str(float(x)))
 
 
 def compute_kdigo_creatinine_aki_decimal(
@@ -56,25 +61,33 @@ def compute_kdigo_creatinine_aki_decimal(
       - `prior_base_cr_series` (if supplied) MUST be a strictly pre-admission baseline (`t < 0`);
         it is combined with the rolling strictly-prior 7-day minimum via `min(prior_base, min_7d)`.
     """
+    empty_df = pd.DataFrame(
+        columns=["pre_landmark_aki", "aki_stage1_plus", "aki_stage2_plus", "aki_first_time_hr", "n_post_cr"],
+        index=pd.Index([], name=hadm_col),
+    )
     if cr_df.empty:
-        return pd.DataFrame(
-            columns=["pre_landmark_aki", "aki_stage1_plus", "aki_stage2_plus", "aki_first_time_hr", "n_post_cr"]
-        )
+        return empty_df
 
     d03 = Decimal("0.3")
     d15 = Decimal("1.5")
     d20 = Decimal("2.0")
     d40 = Decimal("4.0")
 
-    work = cr_df[[hadm_col, time_col, val_col]].dropna().sort_values([hadm_col, time_col])
+    work = cr_df[[hadm_col, time_col, val_col]].copy()
+    work["_t_num"] = pd.to_numeric(work[time_col], errors="coerce")
+    work["_v_num"] = pd.to_numeric(work[val_col], errors="coerce")
+    work = work[work[hadm_col].notna() & work["_t_num"].notna() & np.isfinite(work["_t_num"]) & work["_v_num"].notna() & np.isfinite(work["_v_num"])].copy()
+    if work.empty:
+        return empty_df
+    work = work.sort_values([hadm_col, "_t_num"], kind="mergesort")
     ext_base_src = prior_base_cr_series if prior_base_cr_series is not None else base_cr_series
     base_map = ext_base_src.to_dict() if ext_base_src is not None else {}
     exit_map = exit_hr_series.to_dict() if exit_hr_series is not None else {}
 
     out_rows = []
     for hid, grp in work.groupby(hadm_col, sort=False):
-        ts = grp[time_col].to_numpy(dtype=float)
-        vs = [_to_dec(v) for v in grp[val_col].to_numpy(dtype=float)]
+        ts = grp["_t_num"].to_numpy(dtype=float)
+        vs = [_to_dec(v) for v in grp[val_col].tolist()]
         b_raw = base_map.get(hid, np.nan)
         ext_base_d = _to_dec(b_raw) if pd.notna(b_raw) and b_raw > 0 else None
         ex_hr = exit_map.get(hid, np.inf)
@@ -154,7 +167,17 @@ def aalen_johansen_cif(
       status == 0: administratively censored at horizon without event
     """
     t = np.asarray(times, dtype=float)
-    s = np.asarray(status, dtype=int)
+    s_raw = np.asarray(status, dtype=float)
+    if len(t) != len(s_raw):
+        raise ValueError("times and status must have identical length.")
+    if len(t) > 0:
+        if not np.all(np.isfinite(t)):
+            raise ValueError("times contains NaN or non-finite values.")
+        if np.any(t < 0):
+            raise ValueError("times must be nonnegative.")
+        if not np.all(np.isfinite(s_raw)) or not np.all(np.isin(s_raw, [0.0, 1.0, 2.0])):
+            raise ValueError("status must contain only integer event codes in {0, 1, 2}.")
+    s = s_raw.astype(int)
     n = len(t)
     if n == 0:
         return {"n": 0, "cif_event": np.nan, "cif_competing": np.nan, "event_free_surv": np.nan}
@@ -323,7 +346,7 @@ def paired_landmark_distortion(
     Estimate paired landmark association distortion on a SINGLE frozen eligible population:
       - Primary estimand:   ΔRD = RD_std(Admin) - RD_std(Rx)  [common-population G-computation]
       - Secondary estimands: Δlog(RR_std), paired Δlog(aOR)
-      - Sensitivity:        Overlap-Weighted ΔRD_OW & Δlog(OR_OW) (refitting PS inside each cluster bootstrap!)
+      - Sensitivity:        Overlap-Weighted Δlog(OR_OW) (refitting PS inside each cluster bootstrap; returns `n_boot_ow_converged`)
     All CIs and two-sided bootstrap p-values use patient-clustered resampling by `subject_col`.
     """
     cols = [subject_col, outcome_col, rx_col, admin_col] + covariate_cols
@@ -341,6 +364,14 @@ def paired_landmark_distortion(
     r = work[rx_col].astype(float).to_numpy()
     a = work[admin_col].astype(float).to_numpy()
     sids = work[subject_col].to_numpy()
+    n_uniq_clusters = int(len(np.unique(sids)))
+    if (
+        n_uniq_clusters < 2
+        or y.sum() < 5 or (len(y) - y.sum()) < 5
+        or r.sum() < 5 or (len(r) - r.sum()) < 5
+        or a.sum() < 5 or (len(a) - a.sum()) < 5
+    ):
+        return {"n": len(work), "n_patients": n_uniq_clusters, "error": "unidentifiable_exposure_or_outcome"}
 
     p1_r, p0_r, rd_r, lrr_r, lor_r = _fit_logit_gcomp(y, r, X_std)
     p1_a, p0_a, rd_a, lrr_a, lor_a = _fit_logit_gcomp(y, a, X_std)
@@ -375,7 +406,9 @@ def paired_landmark_distortion(
         nz = fw > 0
         if np.sum(fw[nz] * y[nz]) < 5 or np.sum(fw[nz] * (1.0 - y[nz])) < 5:
             continue
-        if np.sum(fw[nz] * r[nz]) < 5 or np.sum(fw[nz] * a[nz]) < 5:
+        if np.sum(fw[nz] * r[nz]) < 5 or np.sum(fw[nz] * (1.0 - r[nz])) < 5:
+            continue
+        if np.sum(fw[nz] * a[nz]) < 5 or np.sum(fw[nz] * (1.0 - a[nz])) < 5:
             continue
         try:
             _, _, rdr_b, lrrr_b, lorr_b = _fit_logit_gcomp(y[nz], r[nz], X_std[nz], beta_init=b_r_init, freq_w=fw[nz])
@@ -419,6 +452,7 @@ def paired_landmark_distortion(
         "n_patients": m,
         "n_events": int(y.sum()),
         "n_boot_converged": n_conv,
+        "n_boot_ow_converged": len(b_ow_d_lor),
         "rd_rx": rd_r,
         "rd_rx_lo": float(np.percentile(b_rd_r, 2.5)) if len(b_rd_r) >= 20 else np.nan,
         "rd_rx_hi": float(np.percentile(b_rd_r, 97.5)) if len(b_rd_r) >= 20 else np.nan,
@@ -476,7 +510,12 @@ def pd_triangulation_ancova(
     X_dict = {"const": 1.0, "base_c": b_c, "base_c2": b_c ** 2}
     if elapsed_col:
         X_dict["elapsed"] = w[elapsed_col] - w[elapsed_col].mean()
-    groups = [g for g in sorted(w[group_col].unique()) if g != ref_group]
+    obs_groups = set(w[group_col].unique())
+    if ref_group not in obs_groups:
+        return {"n": len(w), "error": f"missing_ref_group:{ref_group}"}
+    groups = [g for g in sorted(obs_groups) if g != ref_group]
+    if not groups:
+        return {"n": len(w), "error": "single_group_only"}
     for g in groups:
         X_dict[f"g_{g}"] = (w[group_col] == g).astype(float)
     X = pd.DataFrame(X_dict, index=w.index)
@@ -487,21 +526,31 @@ def pd_triangulation_ancova(
         k = f"g_{g}"
         est = float(fit.params[k])
         se = float(fit.bse[k])
-        out[f"adj_diff_{g}_vs_{ref_group}"] = est
-        out[f"adj_se_{g}_vs_{ref_group}"] = se
-        out[f"adj_p_{g}_vs_{ref_group}"] = float(fit.pvalues[k])
+        out[f"adj_diff_{g}_vs_{ref_group}"] = est if (np.isfinite(est) and np.isfinite(se)) else np.nan
+        out[f"adj_se_{g}_vs_{ref_group}"] = se if (np.isfinite(se) and se > 0) else np.nan
+        out[f"adj_p_{g}_vs_{ref_group}"] = float(fit.pvalues[k]) if (np.isfinite(se) and se > 0) else np.nan
 
-    # Optional TOST equivalence test between '01' and '11'
-    if "g_01" in fit.params and "g_11" in fit.params:
-        diff_01_11 = float(fit.params["g_01"] - fit.params["g_11"])
+    # Optional TOST equivalence test between '01' and '11' (works regardless of which group is ref_group — C10!)
+    if "01" in obs_groups and "11" in obs_groups:
         cov = fit.cov_params()
-        var_d = float(cov.loc["g_01", "g_01"] + cov.loc["g_11", "g_11"] - 2.0 * cov.loc["g_01", "g_11"])
-        se_d = float(np.sqrt(max(1e-12, var_d)))
-        out["adj_diff_01_vs_11"] = diff_01_11
-        out["adj_se_01_vs_11"] = se_d
-        if eq_margin is not None and eq_margin > 0:
-            p_lo = float(1.0 - stats.norm.cdf((diff_01_11 + eq_margin) / se_d))
-            p_hi = float(stats.norm.cdf((diff_01_11 - eq_margin) / se_d))
-            out["tost_01_vs_11_p"] = max(p_lo, p_hi)
-            out["tost_01_vs_11_equiv_005"] = bool(max(p_lo, p_hi) < 0.05)
+        if ref_group == "11" and "g_01" in fit.params:
+            diff_01_11 = float(fit.params["g_01"])
+            var_d = float(cov.loc["g_01", "g_01"])
+        elif ref_group == "01" and "g_11" in fit.params:
+            diff_01_11 = float(-fit.params["g_11"])
+            var_d = float(cov.loc["g_11", "g_11"])
+        elif "g_01" in fit.params and "g_11" in fit.params:
+            diff_01_11 = float(fit.params["g_01"] - fit.params["g_11"])
+            var_d = float(cov.loc["g_01", "g_01"] + cov.loc["g_11", "g_11"] - 2.0 * cov.loc["g_01", "g_11"])
+        else:
+            diff_01_11, var_d = np.nan, np.nan
+        if np.isfinite(diff_01_11) and np.isfinite(var_d) and var_d > 0:
+            se_d = float(np.sqrt(var_d))
+            out["adj_diff_01_vs_11"] = diff_01_11
+            out["adj_se_01_vs_11"] = se_d
+            if eq_margin is not None and eq_margin > 0:
+                p_lo = float(1.0 - stats.norm.cdf((diff_01_11 + eq_margin) / se_d))
+                p_hi = float(stats.norm.cdf((diff_01_11 - eq_margin) / se_d))
+                out["tost_01_vs_11_p"] = max(p_lo, p_hi)
+                out["tost_01_vs_11_equiv_005"] = bool(max(p_lo, p_hi) < 0.05)
     return out

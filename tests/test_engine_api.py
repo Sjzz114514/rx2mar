@@ -749,9 +749,9 @@ def test_r3_p0_13_rank_deficient_two_cluster_guard():
 
 def test_r3_p0_02_p0_08_p0_16_sql_and_stratum_invariants():
     src_engine = (ROOT / "src" / "rx2mar" / "engine.py").read_text(encoding="utf-8")
-    assert "COUNT(DISTINCT ROW(NULLIF(ed.dose_given, ''), NULLIF(ed.dose_given_unit, '')))" in src_engine
+    assert "COUNT(DISTINCT ROW(NULLIF(BTRIM(ed.dose_given), ''), NULLIF(BTRIM(ed.dose_given_unit), '')))" in src_engine
     assert "AND pd.poe_seq = p.poe_seq" in src_engine
-    assert "AND COALESCE(ph.starttime, ph.entertime) <= s.event_time" in src_engine
+    assert "AND COALESCE(ph.entertime, ph.starttime) <= s.event_time" in src_engine
 
     # Verify NWICU KCl reduced 1-cell stratum fit matches qualifying Admin==1 stratum (p ≈ 0.1407, not 0.0132!)
     p3b = pd.read_csv(TAB / "table_m2_p3b_residual_heterogeneity_and_absorption.csv")

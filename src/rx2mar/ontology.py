@@ -203,7 +203,7 @@ def classify_clinical_role(
     return "therapeutic"
 
 
-def resolve_route_category(
+def _resolve_route_with_source(
     route_str: Optional[str],
     product_desc: Optional[str] = None,
     drug_name: Optional[str] = None,
@@ -211,24 +211,14 @@ def resolve_route_category(
     icu_ordercat: Optional[str] = None,
     drug_type: Optional[str] = None,
     admin_type: Optional[str] = None,
-) -> str:
-    """
-    Layer 1 + Layer 2 — Universal Structured Route Resolver.
-    Priority order (strictly structured metadata FIRST, word-bounded formulation fallbacks LAST):
-      1. Layer 1 Role Guard (flush_circuit / carrier_tpn_additive / pre_admission).
-      2. MIMIC-IV `icu.inputevents.ordercategoryname` (separating IV drips/abx from `09-Antibiotics (Non IV)`
-         oral vancomycin, `06-Insulin (Non IV)` SC insulin, `11-Prophylaxis (Non IV)` SC heparin / oral warfarin!).
-      3. Structured native `route` enum dictionaries (MIMIC Rx/POE/Pharm/eMAR + NWICU Epic `route`).
-      4. Structured `emar_detail.administration_type` & NWICU therapeutic `drug_type` hints.
-      5. Formulation / salt-form physical fallback (IV premix/iso-osmotic/Sod Suc BEFORE topical; strict `\botic\b`).
-      6. Honest `unresolved` when source evidence is genuinely absent.
-    """
+) -> Tuple[str, str]:
+    """Internal helper returning `(route_category, branch_provenance)` where branch is 'structured', 'text_fallback', 'quarantine', or 'unresolved'."""
     role = classify_clinical_role(
         drug_name=drug_name, route_str=route_str, product_desc=product_desc,
         drug_type=drug_type, admin_type=admin_type, icu_ordercat=icu_ordercat,
     )
     if role != "therapeutic":
-        return role
+        return role, "quarantine"
 
     r = "" if pd.isna(route_str) else str(route_str).strip()
     r_low = r.lower()
@@ -243,30 +233,30 @@ def resolve_route_category(
     # Step 2: Structured ICU inputevents `ordercategoryname` (NEVER blindly assume IV when category is missing!)
     if source_is_icu_inputevents:
         if oc_low in ICU_ORDERCAT_ENTERAL:
-            return "enteral"
+            return "enteral", "structured"
         if oc_low in ICU_ORDERCAT_NON_IV_MED:
             if "warfarin" in comb_low or "coumadin" in comb_low:
-                return "enteral"
-            return "sc"
+                return "enteral", "structured"
+            return "sc", "structured"
         if oc_low in ICU_ORDERCAT_IV:
-            return "iv"
+            return "iv", "structured"
 
     # Step 3: Exact structured native route enum lookup
     if r_low:
         if r_low in EXACT_LOCAL_ROUTES:
-            return "topical_other"
+            return "topical_other", "structured"
         if r_low in EXACT_SC_ROUTES:
-            return "sc"
+            return "sc", "structured"
         if r_low in EXACT_IV_ROUTES:
-            return "iv"
+            return "iv", "structured"
         if r_low in EXACT_ENTERAL_ROUTES:
-            return "enteral"
+            return "enteral", "structured"
         if r_low in EXACT_IM_ROUTES:
-            return "im"
+            return "im", "structured"
         # Non-exact route text (skip generic NWICU 'Injection' so Step 4-5 can dissect salt/strength!)
         if r_low != "injection":
             if NON_IV_NEGATION_RE.search(r):
-                return "unresolved_ambiguous"
+                return "unresolved_ambiguous", "unresolved"
             matched_families = []
             if ROUTE_TOPICAL_RE.search(r):
                 matched_families.append("topical_other")
@@ -279,56 +269,79 @@ def resolve_route_category(
             if ROUTE_IM_RE.search(r):
                 matched_families.append("im")
             if len(matched_families) > 1:
-                return "unresolved_ambiguous"
+                return "unresolved_ambiguous", "unresolved"
             if len(matched_families) == 1:
-                return matched_families[0]
+                return matched_families[0], "structured"
 
     # Step 4: Structured `administration_type` & NWICU therapeutic `drug_type` hints
     if at_low:
         if "transdermal" in at_low or "epidural" in at_low or re.search(r"\bppd\b", at_low):
-            return "topical_other"
+            return "topical_other", "structured"
         if "insulin sc" in at_low:
-            return "sc"
+            return "sc", "structured"
         if (
             "iv infusion" in at_low or "iv bolus" in at_low or "iv drip" in at_low
             or "medication infusion" in at_low or "iv fluid" in at_low
             or re.search(r"\bpca\b", at_low)
         ):
-            return "iv"
+            return "iv", "structured"
     if dt_low:
         # Strict word boundary on \botic\b so 'Sedative-Hypnotic', 'Antibiotics', 'Antipsychotic' NEVER hit ear drops!
         if re.search(r"\b(?:ophthalmic|otic|dermatological|nasal|inhal\w*)\b", dt_low):
-            return "topical_other"
+            return "topical_other", "structured"
         if "potassium, oral" in dt_low:
-            return "enteral"
+            return "enteral", "structured"
         if "potassium for injection" in dt_low:
-            return "iv"
+            return "iv", "structured"
 
     # Step 5: Same-event product/salt-form physical fallback
+    # Negation guard protects 'Non IV' text in medication/product descriptions (C05).
+    if NON_IV_NEGATION_RE.search(combined_prod):
+        return "unresolved_ambiguous", "unresolved"
     # Explicit topical dosage forms (enema/ophth/cream/oint/patch/neb/inhal/nasal/otic) MUST beat generic `/100 ml` volume hints!
     if "heparin" in comb_low:
         if HEPARIN_IV_PROD_RE.search(combined_prod):
-            return "iv"
+            return "iv", "text_fallback"
         if HEPARIN_SC_PROD_RE.search(combined_prod):
-            return "sc"
+            return "sc", "text_fallback"
     if ROUTE_TOPICAL_RE.search(combined_prod):
-        return "topical_other"
+        return "topical_other", "text_fallback"
     if ROUTE_IV_RE.search(combined_prod):
-        return "iv"
+        return "iv", "text_fallback"
     if ROUTE_SC_RE.search(combined_prod):
-        return "sc"
+        return "sc", "text_fallback"
     if ROUTE_ENTERAL_RE.search(combined_prod):
-        return "enteral"
+        return "enteral", "text_fallback"
     if ROUTE_IM_RE.search(combined_prod):
-        return "im"
+        return "im", "text_fallback"
     # Step 6: Generic Epic `route == 'Injection'` transparent stratification
     # Multi-intent Heparin (e.g., 1000 U/mL Injection: IV bolus vs catheter lock) -> honestly `unresolved_ambiguous`
     # Other parenteral-only injections (e.g., Furosemide 10 mg/mL Inj Soln) -> transparent `parenteral_unspecified`!
     if r_low == "injection":
         if "heparin" in comb_low:
-            return "unresolved_ambiguous"
-        return "parenteral_unspecified"
-    return "unresolved_orphan"
+            return "unresolved_ambiguous", "unresolved"
+        return "parenteral_unspecified", "unresolved"
+    if r_low:
+        return "unresolved_ambiguous", "unresolved"
+    return "unresolved_orphan", "unresolved"
+
+
+def resolve_route_category(
+    route_str: Optional[str],
+    product_desc: Optional[str] = None,
+    drug_name: Optional[str] = None,
+    source_is_icu_inputevents: bool = False,
+    icu_ordercat: Optional[str] = None,
+    drug_type: Optional[str] = None,
+    admin_type: Optional[str] = None,
+) -> str:
+    """Layer 1 + Layer 2 — Universal Structured Route Resolver (structured metadata first, text fallback last)."""
+    rt, _ = _resolve_route_with_source(
+        route_str=route_str, product_desc=product_desc, drug_name=drug_name,
+        source_is_icu_inputevents=source_is_icu_inputevents,
+        icu_ordercat=icu_ordercat, drug_type=drug_type, admin_type=admin_type,
+    )
+    return rt
 
 
 # ---- Dual-Track Transparent Route Layer (Track 2 Deterministic Single-Route Rescue + Opt-In Clinical Priors) ----
@@ -508,7 +521,7 @@ def resolve_route_dual_track(
         4. `route_clinical_prior`: Transparent hint (e.g., 'likely_iv') when Track 1 is
            `parenteral_unspecified` and a strong inpatient prior exists; else None.
     """
-    raw_rt = resolve_route_category(
+    raw_rt, branch = _resolve_route_with_source(
         route_str=route_str,
         product_desc=product_desc,
         drug_name=drug_name,
@@ -522,7 +535,8 @@ def resolve_route_dual_track(
     prior_hint = f"likely_{prior_rt}" if (raw_rt == "parenteral_unspecified" and prior_rt) else None
 
     if raw_rt not in {"unresolved_orphan", "parenteral_unspecified", "unresolved_ambiguous"}:
-        return raw_rt, raw_rt, "native_structured", None
+        prov = "text_formulation_fallback" if branch == "text_fallback" else "native_structured"
+        return raw_rt, raw_rt, prov, None
 
     if raw_rt == "unresolved_orphan" and tok and tok in SINGLE_ROUTE_LABEL_MAP:
         return raw_rt, SINGLE_ROUTE_LABEL_MAP[tok], "single_route_label_inferred", prior_hint
@@ -597,9 +611,10 @@ def sanitize_lab_values(
         is_gt = rv.str.startswith(">") & ~is_ge
         is_lt = rv.str.startswith("<") & ~is_le
         is_any_c = is_ge | is_le | is_gt | is_lt
-        # Parse numeric threshold after '>', '>=', '<', '<=' ONLY if plausible, flag direction precisely
+        # Parse numeric threshold after '>', '>=', '<', '<=' for BOTH sentinel and missing valuenum (M10)
         parsed_c = pd.to_numeric(rv.str.lstrip("<>=").str.strip(), errors="coerce")
-        num = np.where(is_sentinel & is_any_c & parsed_c.notna(), parsed_c, num)
+        recover_mask = (is_sentinel | num.isna()) & is_any_c & parsed_c.notna()
+        num = np.where(recover_mask, parsed_c, num)
         num = pd.Series(num, index=valuenum.index, dtype=float)
         flag = flag.mask(is_gt, "gt_censored")
         flag = flag.mask(is_ge, "ge_censored")

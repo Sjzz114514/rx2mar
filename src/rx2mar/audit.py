@@ -33,7 +33,13 @@ def clustered_proportion_ci(
     """
     num = np.asarray(num_flags, dtype=float)
     den = np.asarray(den_flags, dtype=float)
-    sids = np.asarray(subject_ids)
+    sids_s = pd.Series(subject_ids).reset_index(drop=True)
+    if not (len(num) == len(den) == len(sids_s)):
+        raise ValueError("num_flags, den_flags, and subject_ids must have identical length.")
+    valid_mask = np.isfinite(num) & np.isfinite(den) & sids_s.notna().to_numpy()
+    num = num[valid_mask]
+    den = den[valid_mask]
+    sids = sids_s.loc[valid_mask].to_numpy()
     tot_den = den.sum()
     if tot_den <= 0:
         return (np.nan, np.nan, np.nan)
@@ -78,11 +84,12 @@ def four_conditional_rates(
       r4 = P(eMAR=0  | ICU_input=1)                  [ICU infusion source incompleteness, decoupled from ICU share!]
     Uses patient-clustered bootstrap 95% CIs whenever `subject_ids` is provided.
     """
-    rx = np.asarray(has_rx, dtype=bool)
-    ad = np.asarray(has_admin, dtype=bool)
-    up = np.asarray(has_upstream_order, dtype=bool)
-    em = np.asarray(has_emar_given, dtype=bool)
-    icu = np.asarray(has_icu_input, dtype=bool)
+    from .episodes import _to_strict_bool
+    rx = _to_strict_bool(has_rx, "has_rx")
+    ad = _to_strict_bool(has_admin, "has_admin")
+    up = _to_strict_bool(has_upstream_order, "has_upstream_order")
+    em = _to_strict_bool(has_emar_given, "has_emar_given")
+    icu = _to_strict_bool(has_icu_input, "has_icu_input")
 
     specs = {
         "r1_rx_not_given": (rx & (~ad), rx),
@@ -118,8 +125,9 @@ def exposure_confusion_metrics(
     seed: int = 42,
 ) -> Dict[str, float]:
     """Compute binary RECORD-PE exposure misclassification metrics (with optional patient-clustered CIs)."""
-    t = np.asarray(y_true, dtype=int)
-    p = np.asarray(y_proxy, dtype=int)
+    from .episodes import _to_strict_bool
+    t = _to_strict_bool(y_true, "y_true").astype(int)
+    p = _to_strict_bool(y_proxy, "y_proxy").astype(int)
     n = len(t)
     tp = int(np.sum((t == 1) & (p == 1)))
     fp = int(np.sum((t == 0) & (p == 1)))
@@ -183,8 +191,9 @@ def differential_misclassification_test(
     outcome: np.ndarray | pd.Series,
 ) -> Dict[str, float]:
     """Test H0: Se(Y=1)==Se(Y=0) and Sp(Y=1)==Sp(Y=0) via Fisher/chi-square tests."""
-    t = np.asarray(y_true, dtype=int)
-    p = np.asarray(y_proxy, dtype=int)
+    from .episodes import _to_strict_bool
+    t = _to_strict_bool(y_true, "y_true").astype(int)
+    p = _to_strict_bool(y_proxy, "y_proxy").astype(int)
     y = np.asarray(outcome, dtype=int)
 
     m1 = exposure_confusion_metrics(t[y == 1], p[y == 1])
@@ -252,7 +261,7 @@ def ascertainment_diagnostics(
             "pct_valid_baseline": float(100.0 * sub[has_base_col].mean()) if n_adm else np.nan,
             "pct_followup_tested": float(100.0 * sub[has_post_col].mean()) if n_adm else np.nan,
             "tests_per_patient_day": (
-                float(sub[n_post_tests_col].sum() / max(1e-9, sub[fu_days_col].sum()))
+                (float(sub[n_post_tests_col].sum() / sub[fu_days_col].sum()) if float(sub[fu_days_col].sum()) > 0 else np.nan)
                 if (n_adm and n_post_tests_col and n_post_tests_col in sub.columns)
                 else np.nan
             ),

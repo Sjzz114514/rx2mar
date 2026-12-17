@@ -1,5 +1,5 @@
-"""rx2mar v2.1.2: Drop-In Inpatient EHR Medication Reconciliation & Bias QC Plugin."""
-__version__ = "2.1.2"
+"""rx2mar v2.1.3: Drop-In Inpatient EHR Medication Reconciliation & Bias QC Plugin."""
+__version__ = "2.1.3"
 
 # High-Level 3-Step User API + Offline Risk Screener
 from .engine import (

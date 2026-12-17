@@ -26,6 +26,7 @@ from .ontology import (
     TRUNCATED_TYPO_MAP,
     DrugOntologyV2,
     clean_formulary_token,
+    classify_clinical_role,
     resolve_route_dual_track,
 )
 
@@ -121,6 +122,7 @@ _EVENT_OUTPUT_COLS = [
     "has_linked_upstream_order",
     "event_time",
     "event_end_time",
+    "effective_event_end_time",
     "rel_hr",
     "within_window_start_hr",
     "carried_in_before_window",
@@ -334,14 +336,22 @@ def _normalize_drug_query(
     mapping: dict[str, set[str]] = {}
     for raw in drug_list:
         tok = (clean_formulary_token(raw) or raw.lower().replace(" ", "_")).lower().strip()
-        variants = {tok, tok.replace("/", "-"), tok.replace("-", "/"), tok.replace("-", "_"), tok.replace("/", "_")}
+        canon_tok = _canonicalize_to_atlas_salt(tok) or tok
+        variants = {
+            tok, canon_tok,
+            tok.replace("/", "-"), tok.replace("-", "/"), tok.replace("-", "_"), tok.replace("/", "_"),
+            canon_tok.replace("/", "-"), canon_tok.replace("-", "/"), canon_tok.replace("-", "_"), canon_tok.replace("/", "_"),
+        }
         matched = set()
         for cand in variants:
             matched |= set(parent_map.get(cand, set()))
             matched.add(cand)
-        # Also include punctuation-normalized siblings of matched tokens (fixes piperacilli symmetry P0-03!)
+        # Also include punctuation-normalized & salt-canonicalized siblings (fixes C06 & piperacilli symmetry!)
         extra = set()
         for m in matched:
+            cm = _canonicalize_to_atlas_salt(m)
+            if cm:
+                extra.add(cm)
             if "-" in m or "/" in m or "_" in m:
                 extra |= {m.replace("-", "_"), m.replace("/", "-"), m.replace("-", "/")}
         matched |= extra
@@ -372,6 +382,9 @@ def _build_complete_prefilter_stems(target_tokens: set[str]) -> Optional[list[st
     for raw_k, canon_v in TRUNCATED_TYPO_MAP.items():
         for key_v in {canon_v.lower(), canon_v.lower().replace("_", "-"), canon_v.lower().replace("-", "_")}:
             rev_trunc.setdefault(key_v, set()).add(raw_k.lower())
+    rev_salt: dict[str, set[str]] = {}
+    for raw_s, canon_s in _SALT_ABBREV_MAP.items():
+        rev_salt.setdefault(canon_s.lower(), set()).add(raw_s.lower())
 
     stems: set[str] = set()
     for t in target_tokens:
@@ -383,6 +396,13 @@ def _build_complete_prefilter_stems(target_tokens: set[str]) -> Optional[list[st
             # Cannot guarantee a safe >=3-char literal stem (e.g., d5, na, k, 23) -> disable prefilter!
             return None
         stems.add(parts[0])
+        # Check reverse salt aliases on the leading word (e.g., 'magnesium' <-> 'mg' < 3 chars -> disable prefilter! C06)
+        salt_c = _SALT_ABBREV_MAP.get(parts[0])
+        if salt_c is not None:
+            for s_alias in rev_salt.get(salt_c, set()):
+                if len(s_alias) < 3:
+                    return None
+                stems.add(s_alias)
         for key in {tl, parts[0], tl.replace("-", "_"), tl.replace("/", "_"), tl.replace("_", "-")}:
             for raw_alias in rev_trunc.get(key, set()):
                 if len(raw_alias) < 3:
@@ -423,7 +443,10 @@ def screen_drug_risk(
         exact_keys = set(qmap.keys())
         tok_col = df["clean_tok"].astype(str).str.lower()
         par_col = df["ingredient_parent"].astype(str).str.lower()
-        for raw_q, (q_key, tok_set) in zip(raw_list, qmap.items()):
+        seen_unmatched: set[str] = set()
+        for raw_q in raw_list:
+            q_key = (clean_formulary_token(raw_q) or raw_q.lower().replace(" ", "_")).lower().strip()
+            tok_set = qmap.get(q_key, set())
             m_exact = tok_col.isin(tok_set) | par_col.isin(tok_set)
             if m_exact.any():
                 matched_idx.update(df.index[m_exact].tolist())
@@ -431,7 +454,8 @@ def screen_drug_risk(
                 m_sub = tok_col.str.contains(re.escape(raw_q.lower()), regex=True)
                 if m_sub.any():
                     matched_idx.update(df.index[m_sub].tolist())
-                else:
+                elif raw_q not in seen_unmatched:
+                    seen_unmatched.add(raw_q)
                     unmatched_queries.append(raw_q)
 
         df = df.loc[sorted(matched_idx)].copy()
@@ -576,7 +600,22 @@ class Rx2MarEngine:
         tracks = []
         for r in df.itertuples(index=False):
             lit_rt = getattr(r, "route_literal_source", None)
+            all_rts = getattr(r, "src_all_routes", None)
             if lit_rt == "ambiguous_detail_conflict":
+                # ALWAYS run L1 quarantine BEFORE handling route conflict (fixes C01 bypass!)
+                role = classify_clinical_role(
+                    drug_name=getattr(r, "raw_label", None),
+                    route_str=(all_rts if (all_rts is not None and str(all_rts).strip()) else None),
+                    product_desc=getattr(r, "src_prod_desc", None),
+                    drug_type=getattr(r, "src_drug_type", None),
+                    admin_type=getattr(r, "src_admin_type", None),
+                    icu_ordercat=getattr(r, "src_icu_ordercat", None),
+                )
+                if role != "therapeutic":
+                    raw_routes.append(role)
+                    res_routes.append(role)
+                    tracks.append("l1_quarantined")
+                    continue
                 raw_routes.append("ambiguous_detail_conflict")
                 res_routes.append("ambiguous_detail_conflict")
                 tracks.append("detail_route_conflict")
@@ -592,10 +631,6 @@ class Rx2MarEngine:
                 canonical_token=getattr(r, "source_clean_tok", r.drug),
                 apply_clinical_priors=apply_clinical_priors,
             )
-            # Honest Track 1 provenance across ALL channels: distinguish text-derived vs genuinely structured literal route (P1-04)
-            has_structured_route = bool(str(lit_rt or "").strip()) or bool(getattr(r, "src_icu_ordercat", "")) or bool(getattr(r, "src_admin_type", ""))
-            if trk == "native_structured" and not has_structured_route:
-                trk = "text_formulation_fallback"
             raw_routes.append(r_raw)
             res_routes.append(r_res)
             tracks.append(trk)
@@ -651,8 +686,11 @@ class Rx2MarEngine:
             win_lo = w["idx_t"] + pd.to_timedelta(float(window[0]), unit="h")
             win_hi = w["idx_t"] + pd.to_timedelta(float(window[1]), unit="h")
         else:
-            win_lo = pd.Series(pd.Timestamp.min, index=w.index)
-            win_hi = pd.Series(pd.Timestamp.max, index=w.index)
+            tz = w["idx_t"].dt.tz
+            lo_sent = pd.Timestamp("1678-01-01", tz=tz) if tz is not None else pd.Timestamp.min
+            hi_sent = pd.Timestamp("2262-01-01", tz=tz) if tz is not None else pd.Timestamp.max
+            win_lo = pd.Series(lo_sent, index=w.index)
+            win_hi = pd.Series(hi_sent, index=w.index)
 
         if exit_col is not None:
             ex_t = pd.to_datetime(w[exit_col])
@@ -677,9 +715,11 @@ class Rx2MarEngine:
         U = eff_hi.where(w["event_end_time"].isna() | (eff_hi <= w["event_end_time"]), w["event_end_time"])
         int_ok = is_int & (w["event_time"] < win_hi) & (L <= U)
 
-        w = w[pt_ok | int_ok].copy()
+        keep = pt_ok | int_ok
+        w = w[keep].copy()
         if w.empty:
             return w
+        w["effective_event_end_time"] = U.loc[w.index].where(is_int.loc[w.index], w["event_time"])
 
         w["rel_hr"] = (w["event_time"] - w["idx_t"]).dt.total_seconds() / 3600.0
         if window is not None:
@@ -870,243 +910,270 @@ class Rx2MarEngine:
             return f"AND LOWER({col_expr}) LIKE ANY(%s)", [like_patterns]
 
         frames = []
-
-        # 1) Active Prescriptions
-        lk_sql, lk_p = _like_clause("r.drug")
-        rx_df = _q(f"""
-            SELECT c.cohort_key, r.starttime AS event_time, r.stoptime AS event_end_time,
-                   LOWER(TRIM(REGEXP_REPLACE(r.drug, '\\s+', ' ', 'g'))) AS raw_label,
-                   COALESCE(r.route, '') AS route_literal_source,
-                   COALESCE(r.drug_type, '') AS src_drug_type,
-                   COALESCE(r.prod_strength, '') AS src_prod_desc,
-                   r.dose_val_rx AS dose_val, r.dose_unit_rx AS dose_unit
-            FROM mimiciv_hosp.prescriptions r
-            JOIN pg_temp.{tmp_tbl} c ON r.hadm_id = c.hadm_id
-            WHERE r.drug IS NOT NULL AND TRIM(r.drug) <> ''
-              AND r.starttime IS NOT NULL
-              AND (r.stoptime IS NULL OR r.stoptime >= r.starttime)
-              {rx_win}
-              {lk_sql};
-        """, rx_w_params + lk_p)
-        if not rx_df.empty:
-            rx_df["source_clean_tok"] = rx_df["raw_label"].map(clean_formulary_token)
-            rx_df = self._expand_token_matches(rx_df, qmap)
-            if not rx_df.empty:
-                rx_df["channel"] = "rx_order"
-                rx_df["is_verified_admin"] = False
-                rx_df["is_rx_order"] = True
-                rx_df["has_linked_upstream_order"] = False
-                rx_df["route_evidence_source"] = np.where(rx_df["route_literal_source"].fillna("").astype(str).str.strip() != "", "rx_native", "none_observed")
-                rx_df["src_icu_ordercat"] = ""
-                rx_df["src_admin_type"] = ""
-                rx_df["dose_conflict_flag"] = False
-                frames.append(rx_df)
-
-        # 2) Barcode eMAR: tuple-coherent dose/unit aggregation (P0-08!) + per-event temporal POE/Pharm joins (P1-03!)
-        given_set = self.ont.mimic_given | self.ont.mimic_infusion_cont
-        not_given_set = self.ont.mimic_not_given
-        all_evt = sorted(given_set | not_given_set)
-        lk_sql, lk_p = _like_clause("e.medication")
-        em_df = _q(f"""
-            WITH em_sub AS (
-                SELECT c.cohort_key, e.hadm_id, e.emar_id, e.emar_seq, e.poe_id, e.pharmacy_id,
-                       e.charttime AS event_time, e.event_txt,
-                       LOWER(TRIM(REGEXP_REPLACE(e.medication, '\\s+', ' ', 'g'))) AS raw_label
-                FROM mimiciv_hosp.emar e
-                JOIN pg_temp.{tmp_tbl} c ON e.hadm_id = c.hadm_id
-                WHERE e.medication IS NOT NULL AND TRIM(e.medication) <> ''
-                  AND e.event_txt = ANY(%s)
-                  {em_win}
-                  {lk_sql}
-            ),
-            ed_agg AS (
-                SELECT ed.emar_id, ed.emar_seq,
-                       CASE WHEN COUNT(DISTINCT NULLIF(ed.route, '')) = 1 THEN MIN(NULLIF(ed.route, ''))
-                            WHEN COUNT(DISTINCT NULLIF(ed.route, '')) > 1 THEN 'ambiguous_detail_conflict'
-                            ELSE NULL END AS ed_route,
-                       CASE WHEN COUNT(DISTINCT NULLIF(ed.administration_type, '')) = 1 THEN MIN(NULLIF(ed.administration_type, ''))
-                            ELSE '' END AS admin_type,
-                       STRING_AGG(DISTINCT COALESCE(ed.product_description, ''), ' | ') AS prod_desc,
-                       -- Native Postgres composite tuple distinctness (fixes P0-08: immune to ANY delimiter collision!)
-                       CASE WHEN COUNT(DISTINCT ROW(NULLIF(ed.dose_given, ''), NULLIF(ed.dose_given_unit, '')))
-                                 FILTER (WHERE NULLIF(ed.dose_given, '') IS NOT NULL OR NULLIF(ed.dose_given_unit, '') IS NOT NULL) = 1
-                             AND BOOL_AND(NULLIF(ed.dose_given, '') IS NOT NULL AND NULLIF(ed.dose_given_unit, '') IS NOT NULL)
-                                 FILTER (WHERE NULLIF(ed.dose_given, '') IS NOT NULL OR NULLIF(ed.dose_given_unit, '') IS NOT NULL)
-                            THEN MIN(NULLIF(ed.dose_given, '')) ELSE NULL END AS dose_val,
-                       CASE WHEN COUNT(DISTINCT ROW(NULLIF(ed.dose_given, ''), NULLIF(ed.dose_given_unit, '')))
-                                 FILTER (WHERE NULLIF(ed.dose_given, '') IS NOT NULL OR NULLIF(ed.dose_given_unit, '') IS NOT NULL) = 1
-                             AND BOOL_AND(NULLIF(ed.dose_given, '') IS NOT NULL AND NULLIF(ed.dose_given_unit, '') IS NOT NULL)
-                                 FILTER (WHERE NULLIF(ed.dose_given, '') IS NOT NULL OR NULLIF(ed.dose_given_unit, '') IS NOT NULL)
-                            THEN MIN(NULLIF(ed.dose_given_unit, '')) ELSE NULL END AS dose_unit,
-                       (
-                           COUNT(DISTINCT ROW(NULLIF(ed.dose_given, ''), NULLIF(ed.dose_given_unit, '')))
-                           FILTER (WHERE NULLIF(ed.dose_given, '') IS NOT NULL OR NULLIF(ed.dose_given_unit, '') IS NOT NULL) > 1
-                       ) AS dose_conflict_flag
-                FROM mimiciv_hosp.emar_detail ed
-                WHERE EXISTS (SELECT 1 FROM em_sub s WHERE s.emar_id = ed.emar_id AND s.emar_seq = ed.emar_seq)
-                GROUP BY 1, 2
-            ),
-            poe_asof AS (
-                SELECT s.emar_id, s.emar_seq,
-                       COUNT(p.poe_id) > 0 AS has_poe_asof,
-                       CASE WHEN COUNT(DISTINCT NULLIF(pd.field_value, '')) = 1 THEN MIN(NULLIF(pd.field_value, ''))
-                            WHEN COUNT(DISTINCT NULLIF(pd.field_value, '')) > 1 THEN 'ambiguous_detail_conflict'
-                            ELSE NULL END AS poe_route
-                FROM em_sub s
-                JOIN mimiciv_hosp.poe p ON s.poe_id = p.poe_id AND s.hadm_id = p.hadm_id AND p.ordertime <= s.event_time
-                LEFT JOIN mimiciv_hosp.poe_detail pd ON pd.poe_id = p.poe_id AND pd.poe_seq = p.poe_seq AND pd.field_name = 'Route'
-                GROUP BY 1, 2
-            ),
-            ph_asof AS (
-                SELECT s.emar_id, s.emar_seq,
-                       COUNT(ph.pharmacy_id) > 0 AS has_ph_asof,
-                       CASE WHEN COUNT(DISTINCT NULLIF(ph.route, '')) = 1 THEN MIN(NULLIF(ph.route, ''))
-                            WHEN COUNT(DISTINCT NULLIF(ph.route, '')) > 1 THEN 'ambiguous_detail_conflict'
-                            ELSE NULL END AS ph_route
-                FROM em_sub s
-                JOIN mimiciv_hosp.pharmacy ph
-                  ON s.pharmacy_id = ph.pharmacy_id AND s.hadm_id = ph.hadm_id
-                 AND COALESCE(ph.starttime, ph.entertime) <= s.event_time
-                GROUP BY 1, 2
-            )
-            SELECT s.cohort_key, s.event_time, s.event_time AS event_end_time,
-                   s.event_txt, s.raw_label,
-                   COALESCE(ea.ed_route, pr.poe_route, ph.ph_route, '') AS route_literal_source,
-                   CASE
-                       WHEN ea.ed_route IS NOT NULL THEN 'emar_detail_native'
-                       WHEN pr.poe_route IS NOT NULL THEN 'poe_asof_inherited'
-                       WHEN ph.ph_route IS NOT NULL THEN 'pharmacy_asof_inherited'
-                       ELSE 'none_observed'
-                   END AS route_evidence_source,
-                   (COALESCE(pr.has_poe_asof, FALSE) OR COALESCE(ph.has_ph_asof, FALSE)) AS has_linked_upstream_order,
-                   COALESCE(ea.admin_type, '') AS src_admin_type,
-                   COALESCE(ea.prod_desc, '') AS src_prod_desc,
-                   ea.dose_val, ea.dose_unit,
-                   COALESCE(ea.dose_conflict_flag, FALSE) AS dose_conflict_flag
-            FROM em_sub s
-            LEFT JOIN ed_agg ea ON s.emar_id = ea.emar_id AND s.emar_seq = ea.emar_seq
-            LEFT JOIN poe_asof pr ON s.emar_id = pr.emar_id AND s.emar_seq = pr.emar_seq
-            LEFT JOIN ph_asof ph ON s.emar_id = ph.emar_id AND s.emar_seq = ph.emar_seq;
-        """, [all_evt] + em_w_params + lk_p)
-        if not em_df.empty:
-            em_df["source_clean_tok"] = em_df["raw_label"].map(clean_formulary_token)
-            em_df = self._expand_token_matches(em_df, qmap)
-            if not em_df.empty:
-                is_giv = em_df["event_txt"].isin(given_set)
-                em_df["channel"] = np.where(is_giv, "emar_admin", "emar_not_given")
-                em_df["is_verified_admin"] = is_giv
-                em_df["is_rx_order"] = False
-                em_df["src_drug_type"] = ""
-                em_df["src_icu_ordercat"] = ""
-                frames.append(em_df)
-
-        # 3) Independent Upstream Pharmacy Orders
-        if include_upstream_pharmacy:
-            lk_sql, lk_p = _like_clause("ph.medication")
-            ph_df = _q(f"""
-                SELECT c.cohort_key,
-                       COALESCE(ph.starttime, ph.entertime) AS event_time,
-                       ph.stoptime AS event_end_time,
-                       LOWER(TRIM(REGEXP_REPLACE(ph.medication, '\\s+', ' ', 'g'))) AS raw_label,
-                       COALESCE(ph.route, '') AS route_literal_source
-                FROM mimiciv_hosp.pharmacy ph
-                JOIN pg_temp.{tmp_tbl} c ON ph.hadm_id = c.hadm_id
-                WHERE ph.medication IS NOT NULL AND TRIM(ph.medication) <> ''
-                  AND COALESCE(ph.starttime, ph.entertime) IS NOT NULL
-                  AND (ph.stoptime IS NULL OR ph.stoptime >= COALESCE(ph.starttime, ph.entertime))
-                  {ph_win}
-                  {lk_sql};
-            """, ph_w_params + lk_p)
-            if not ph_df.empty:
-                ph_df["source_clean_tok"] = ph_df["raw_label"].map(clean_formulary_token)
-                ph_df = self._expand_token_matches(ph_df, qmap)
-                if not ph_df.empty:
-                    ph_df["channel"] = "upstream_pharmacy_order"
-                    ph_df["is_verified_admin"] = False
-                    ph_df["is_rx_order"] = False
-                    ph_df["has_linked_upstream_order"] = True
-                    ph_df["route_evidence_source"] = np.where(ph_df["route_literal_source"].fillna("").astype(str).str.strip() != "", "pharmacy_native", "none_observed")
-                    ph_df["src_drug_type"] = ""
-                    ph_df["src_prod_desc"] = ""
-                    ph_df["src_admin_type"] = ""
-                    ph_df["src_icu_ordercat"] = ""
-                    ph_df["dose_val"] = np.nan
-                    ph_df["dose_unit"] = None
-                    ph_df["dose_conflict_flag"] = False
-                    frames.append(ph_df)
-
-        # 4) ICU Inputevents (join by stay_id when id_col == 'stay_id' to prevent cross-stay leakage — closes P0-05!)
-        if include_icu_pump:
-            lk_sql, lk_p = _like_clause("d.label")
-            stay_join = "AND i.stay_id = c.cohort_key" if id_col == "stay_id" else ""
-            icu_df = _q(f"""
-                SELECT c.cohort_key, i.starttime AS event_time, i.endtime AS event_end_time,
-                       LOWER(TRIM(REGEXP_REPLACE(d.label, '\\s+', ' ', 'g'))) AS raw_label,
-                       COALESCE(i.ordercategoryname, '') AS src_icu_ordercat,
-                       i.amount AS dose_val, i.amountuom AS dose_unit
-                FROM mimiciv_icu.inputevents i
-                JOIN mimiciv_icu.d_items d ON i.itemid = d.itemid
-                JOIN pg_temp.{tmp_tbl} c ON i.hadm_id = c.hadm_id {stay_join}
-                WHERE COALESCE(i.amount, 0) > 0
-                  AND i.statusdescription <> 'Rewritten'
-                  {icu_win}
-                  {lk_sql};
-            """, icu_w_params + lk_p)
-            if not icu_df.empty:
-                icu_df["source_clean_tok"] = icu_df["raw_label"].map(clean_formulary_token)
-                icu_df = self._expand_token_matches(icu_df, qmap)
-                if not icu_df.empty:
-                    icu_df["channel"] = "icu_pump"
-                    icu_df["is_verified_admin"] = True
-                    icu_df["is_rx_order"] = False
-                    icu_df["has_linked_upstream_order"] = False
-                    icu_df["route_literal_source"] = ""
-                    icu_df["route_evidence_source"] = "icu_ordercategory"
-                    icu_df["src_drug_type"] = ""
-                    icu_df["src_prod_desc"] = ""
-                    icu_df["src_admin_type"] = ""
-                    icu_df["dose_conflict_flag"] = False
-                    frames.append(icu_df)
-
-        # 5) ED Pyxis
-        if include_ed_pyxis:
-            lk_sql, lk_p = _like_clause("p.name")
-            pyx_df = _q(f"""
-                SELECT c.cohort_key, p.charttime AS event_time, p.charttime AS event_end_time,
-                       LOWER(TRIM(REGEXP_REPLACE(p.name, '\\s+', ' ', 'g'))) AS raw_label
-                FROM mimiciv_ed.pyxis p
-                JOIN mimiciv_ed.edstays e ON p.stay_id = e.stay_id
-                JOIN pg_temp.{tmp_tbl} c ON e.hadm_id = c.hadm_id
-                WHERE p.name IS NOT NULL AND TRIM(p.name) <> ''
-                  {pyx_win}
-                  {lk_sql};
-            """, pyx_w_params + lk_p)
-            if not pyx_df.empty:
-                pyx_df["source_clean_tok"] = pyx_df["raw_label"].map(clean_formulary_token)
-                pyx_df = self._expand_token_matches(pyx_df, qmap)
-                if not pyx_df.empty:
-                    pyx_df["channel"] = "ed_pyxis"
-                    pyx_df["is_verified_admin"] = False
-                    pyx_df["is_rx_order"] = False
-                    pyx_df["has_linked_upstream_order"] = False
-                    pyx_df["route_literal_source"] = ""
-                    pyx_df["route_evidence_source"] = "none_observed"
-                    pyx_df["src_drug_type"] = ""
-                    pyx_df["src_prod_desc"] = ""
-                    pyx_df["src_admin_type"] = ""
-                    pyx_df["src_icu_ordercat"] = ""
-                    pyx_df["dose_val"] = np.nan
-                    pyx_df["dose_unit"] = None
-                    pyx_df["dose_conflict_flag"] = False
-                    frames.append(pyx_df)
-
-        cur_d = self.conn.cursor()
         try:
-            cur_d.execute(f"DROP TABLE IF EXISTS pg_temp.{tmp_tbl};")
+            # 1) Active Prescriptions
+            lk_sql, lk_p = _like_clause("r.drug")
+            rx_df = _q(f"""
+                SELECT c.cohort_key, r.starttime AS event_time, r.stoptime AS event_end_time,
+                       LOWER(TRIM(REGEXP_REPLACE(r.drug, '\\s+', ' ', 'g'))) AS raw_label,
+                       COALESCE(r.route, '') AS route_literal_source,
+                       COALESCE(r.drug_type, '') AS src_drug_type,
+                       COALESCE(r.prod_strength, '') AS src_prod_desc,
+                       r.dose_val_rx AS dose_val, r.dose_unit_rx AS dose_unit
+                FROM mimiciv_hosp.prescriptions r
+                JOIN pg_temp.{tmp_tbl} c ON r.hadm_id = c.hadm_id
+                WHERE r.drug IS NOT NULL AND TRIM(r.drug) <> ''
+                  AND r.starttime IS NOT NULL
+                  AND (r.stoptime IS NULL OR r.stoptime >= r.starttime)
+                  {rx_win}
+                  {lk_sql};
+            """, rx_w_params + lk_p)
+            if not rx_df.empty:
+                rx_df["source_clean_tok"] = rx_df["raw_label"].map(clean_formulary_token)
+                rx_df = self._expand_token_matches(rx_df, qmap)
+                if not rx_df.empty:
+                    rx_df["channel"] = "rx_order"
+                    rx_df["is_verified_admin"] = False
+                    rx_df["is_rx_order"] = True
+                    rx_df["has_linked_upstream_order"] = False
+                    rx_df["route_evidence_source"] = np.where(rx_df["route_literal_source"].fillna("").astype(str).str.strip() != "", "rx_native", "none_observed")
+                    rx_df["src_icu_ordercat"] = ""
+                    rx_df["src_admin_type"] = ""
+                    rx_df["dose_conflict_flag"] = False
+                    frames.append(rx_df)
+
+            # 2) Barcode eMAR: tuple-coherent dose/unit aggregation (P0-08!) + per-event temporal POE/Pharm joins (P1-03!)
+            given_set = self.ont.mimic_given | self.ont.mimic_infusion_cont
+            not_given_set = self.ont.mimic_not_given
+            all_evt = sorted(given_set | not_given_set)
+            lk_sql, lk_p = _like_clause("e.medication")
+            em_df = _q(f"""
+                WITH em_sub AS (
+                    SELECT c.cohort_key, e.hadm_id, e.emar_id, e.emar_seq, e.poe_id, e.pharmacy_id,
+                           e.charttime AS event_time, e.event_txt,
+                           LOWER(TRIM(REGEXP_REPLACE(e.medication, '\\s+', ' ', 'g'))) AS raw_label
+                    FROM mimiciv_hosp.emar e
+                    JOIN pg_temp.{tmp_tbl} c ON e.hadm_id = c.hadm_id
+                    WHERE e.medication IS NOT NULL AND TRIM(e.medication) <> ''
+                      AND e.event_txt = ANY(%s)
+                      {em_win}
+                      {lk_sql}
+                ),
+                ed_agg AS (
+                    SELECT ed.emar_id, ed.emar_seq,
+                           CASE WHEN COUNT(DISTINCT NULLIF(BTRIM(ed.route), '')) = 1 THEN MIN(NULLIF(BTRIM(ed.route), ''))
+                                WHEN COUNT(DISTINCT NULLIF(BTRIM(ed.route), '')) > 1 THEN 'ambiguous_detail_conflict'
+                                ELSE NULL END AS ed_route,
+                           COALESCE(STRING_AGG(DISTINCT NULLIF(BTRIM(ed.route), ''), ' | '), '') AS ed_all_routes,
+                           COALESCE(STRING_AGG(DISTINCT NULLIF(BTRIM(ed.administration_type), ''), ' | '), '') AS admin_type,
+                           STRING_AGG(DISTINCT COALESCE(ed.product_description, ''), ' | ') AS prod_desc,
+                           -- Native Postgres composite tuple distinctness (fixes P0-08 & M04 whitespace trim)
+                           CASE WHEN COUNT(DISTINCT ROW(NULLIF(BTRIM(ed.dose_given), ''), NULLIF(BTRIM(ed.dose_given_unit), '')))
+                                     FILTER (WHERE NULLIF(BTRIM(ed.dose_given), '') IS NOT NULL OR NULLIF(BTRIM(ed.dose_given_unit), '') IS NOT NULL) = 1
+                                 AND BOOL_AND(NULLIF(BTRIM(ed.dose_given), '') IS NOT NULL AND NULLIF(BTRIM(ed.dose_given_unit), '') IS NOT NULL)
+                                     FILTER (WHERE NULLIF(BTRIM(ed.dose_given), '') IS NOT NULL OR NULLIF(BTRIM(ed.dose_given_unit), '') IS NOT NULL)
+                                THEN MIN(NULLIF(BTRIM(ed.dose_given), '')) ELSE NULL END AS dose_val,
+                           CASE WHEN COUNT(DISTINCT ROW(NULLIF(BTRIM(ed.dose_given), ''), NULLIF(BTRIM(ed.dose_given_unit), '')))
+                                     FILTER (WHERE NULLIF(BTRIM(ed.dose_given), '') IS NOT NULL OR NULLIF(BTRIM(ed.dose_given_unit), '') IS NOT NULL) = 1
+                                 AND BOOL_AND(NULLIF(BTRIM(ed.dose_given), '') IS NOT NULL AND NULLIF(BTRIM(ed.dose_given_unit), '') IS NOT NULL)
+                                     FILTER (WHERE NULLIF(BTRIM(ed.dose_given), '') IS NOT NULL OR NULLIF(BTRIM(ed.dose_given_unit), '') IS NOT NULL)
+                                THEN MIN(NULLIF(BTRIM(ed.dose_given_unit), '')) ELSE NULL END AS dose_unit,
+                           (
+                               COUNT(DISTINCT ROW(NULLIF(BTRIM(ed.dose_given), ''), NULLIF(BTRIM(ed.dose_given_unit), '')))
+                               FILTER (WHERE NULLIF(BTRIM(ed.dose_given), '') IS NOT NULL OR NULLIF(BTRIM(ed.dose_given_unit), '') IS NOT NULL) > 1
+                           ) AS dose_conflict_flag
+                    FROM mimiciv_hosp.emar_detail ed
+                    WHERE EXISTS (SELECT 1 FROM em_sub s WHERE s.emar_id = ed.emar_id AND s.emar_seq = ed.emar_seq)
+                    GROUP BY 1, 2
+                ),
+                poe_asof AS (
+                    SELECT s.emar_id, s.emar_seq,
+                           COUNT(p.poe_id) > 0 AS has_poe_asof,
+                           CASE WHEN COUNT(DISTINCT NULLIF(BTRIM(pd.field_value), '')) = 1 THEN MIN(NULLIF(BTRIM(pd.field_value), ''))
+                                WHEN COUNT(DISTINCT NULLIF(BTRIM(pd.field_value), '')) > 1 THEN 'ambiguous_detail_conflict'
+                                ELSE NULL END AS poe_route,
+                           COALESCE(STRING_AGG(DISTINCT NULLIF(BTRIM(pd.field_value), ''), ' | '), '') AS poe_all_routes
+                    FROM em_sub s
+                    JOIN mimiciv_hosp.poe p ON s.poe_id = p.poe_id AND s.hadm_id = p.hadm_id AND p.ordertime <= s.event_time
+                    LEFT JOIN mimiciv_hosp.poe_detail pd ON pd.poe_id = p.poe_id AND pd.poe_seq = p.poe_seq AND pd.field_name = 'Route'
+                    GROUP BY 1, 2
+                ),
+                ph_asof AS (
+                    SELECT s.emar_id, s.emar_seq,
+                           COUNT(ph.pharmacy_id) > 0 AS has_ph_asof,
+                           CASE WHEN COUNT(DISTINCT NULLIF(BTRIM(ph.route), '')) = 1 THEN MIN(NULLIF(BTRIM(ph.route), ''))
+                                WHEN COUNT(DISTINCT NULLIF(BTRIM(ph.route), '')) > 1 THEN 'ambiguous_detail_conflict'
+                                ELSE NULL END AS ph_route,
+                           COALESCE(STRING_AGG(DISTINCT NULLIF(BTRIM(ph.route), ''), ' | '), '') AS ph_all_routes
+                    FROM em_sub s
+                    JOIN mimiciv_hosp.pharmacy ph
+                      ON s.pharmacy_id = ph.pharmacy_id AND s.hadm_id = ph.hadm_id
+                     AND COALESCE(ph.entertime, ph.starttime) <= s.event_time
+                    GROUP BY 1, 2
+                )
+                SELECT s.cohort_key, s.event_time, s.event_time AS event_end_time,
+                       s.event_txt, s.raw_label,
+                       COALESCE(ea.ed_route, pr.poe_route, ph.ph_route, '') AS route_literal_source,
+                       COALESCE(NULLIF(ea.ed_all_routes, ''), NULLIF(pr.poe_all_routes, ''), NULLIF(ph.ph_all_routes, ''), '') AS src_all_routes,
+                       CASE
+                           WHEN ea.ed_route IS NOT NULL THEN 'emar_detail_native'
+                           WHEN pr.poe_route IS NOT NULL THEN 'poe_asof_inherited'
+                           WHEN ph.ph_route IS NOT NULL THEN 'pharmacy_asof_inherited'
+                           ELSE 'none_observed'
+                       END AS route_evidence_source,
+                       (COALESCE(pr.has_poe_asof, FALSE) OR COALESCE(ph.has_ph_asof, FALSE)) AS has_linked_upstream_order,
+                       COALESCE(ea.admin_type, '') AS src_admin_type,
+                       COALESCE(ea.prod_desc, '') AS src_prod_desc,
+                       ea.dose_val, ea.dose_unit,
+                       COALESCE(ea.dose_conflict_flag, FALSE) AS dose_conflict_flag
+                FROM em_sub s
+                LEFT JOIN ed_agg ea ON s.emar_id = ea.emar_id AND s.emar_seq = ea.emar_seq
+                LEFT JOIN poe_asof pr ON s.emar_id = pr.emar_id AND s.emar_seq = pr.emar_seq
+                LEFT JOIN ph_asof ph ON s.emar_id = ph.emar_id AND s.emar_seq = ph.emar_seq;
+            """, [all_evt] + em_w_params + lk_p)
+            if not em_df.empty:
+                em_df["source_clean_tok"] = em_df["raw_label"].map(clean_formulary_token)
+                em_df = self._expand_token_matches(em_df, qmap)
+                if not em_df.empty:
+                    is_giv = em_df["event_txt"].isin(given_set)
+                    em_df["channel"] = np.where(is_giv, "emar_admin", "emar_not_given")
+                    em_df["is_verified_admin"] = is_giv
+                    em_df["is_rx_order"] = False
+                    em_df["src_drug_type"] = ""
+                    em_df["src_icu_ordercat"] = ""
+                    frames.append(em_df)
+
+            # 3) Independent Upstream Pharmacy Orders
+            if include_upstream_pharmacy:
+                lk_sql, lk_p = _like_clause("ph.medication")
+                ph_df = _q(f"""
+                    SELECT c.cohort_key,
+                           COALESCE(ph.starttime, ph.entertime) AS event_time,
+                           ph.stoptime AS event_end_time,
+                           LOWER(TRIM(REGEXP_REPLACE(ph.medication, '\\s+', ' ', 'g'))) AS raw_label,
+                           COALESCE(ph.route, '') AS route_literal_source
+                    FROM mimiciv_hosp.pharmacy ph
+                    JOIN pg_temp.{tmp_tbl} c ON ph.hadm_id = c.hadm_id
+                    WHERE ph.medication IS NOT NULL AND TRIM(ph.medication) <> ''
+                      AND COALESCE(ph.starttime, ph.entertime) IS NOT NULL
+                      AND (ph.stoptime IS NULL OR ph.stoptime >= COALESCE(ph.starttime, ph.entertime))
+                      {ph_win}
+                      {lk_sql};
+                """, ph_w_params + lk_p)
+                if not ph_df.empty:
+                    ph_df["source_clean_tok"] = ph_df["raw_label"].map(clean_formulary_token)
+                    ph_df = self._expand_token_matches(ph_df, qmap)
+                    if not ph_df.empty:
+                        ph_df["channel"] = "upstream_pharmacy_order"
+                        ph_df["is_verified_admin"] = False
+                        ph_df["is_rx_order"] = False
+                        ph_df["has_linked_upstream_order"] = True
+                        ph_df["route_evidence_source"] = np.where(ph_df["route_literal_source"].fillna("").astype(str).str.strip() != "", "pharmacy_native", "none_observed")
+                        ph_df["src_drug_type"] = ""
+                        ph_df["src_prod_desc"] = ""
+                        ph_df["src_admin_type"] = ""
+                        ph_df["src_icu_ordercat"] = ""
+                        ph_df["dose_val"] = np.nan
+                        ph_df["dose_unit"] = None
+                        ph_df["dose_conflict_flag"] = False
+                        frames.append(ph_df)
+
+            # 4) ICU Inputevents (join by stay_id when id_col == 'stay_id' to prevent cross-stay leakage — closes P0-05!)
+            if include_icu_pump:
+                lk_sql, lk_p = _like_clause("d.label")
+                stay_join = "AND i.stay_id = c.cohort_key" if id_col == "stay_id" else ""
+                icu_df = _q(f"""
+                    SELECT c.cohort_key, i.starttime AS event_time, i.endtime AS event_end_time,
+                           LOWER(TRIM(REGEXP_REPLACE(d.label, '\\s+', ' ', 'g'))) AS raw_label,
+                           COALESCE(i.ordercategoryname, '') AS src_icu_ordercat,
+                           i.amount AS dose_val, i.amountuom AS dose_unit
+                    FROM mimiciv_icu.inputevents i
+                    JOIN mimiciv_icu.d_items d ON i.itemid = d.itemid
+                    JOIN pg_temp.{tmp_tbl} c ON i.hadm_id = c.hadm_id {stay_join}
+                    WHERE COALESCE(i.amount, 0) > 0
+                      AND COALESCE(i.statusdescription, '') <> 'Rewritten'
+                      {icu_win}
+                      {lk_sql};
+                """, icu_w_params + lk_p)
+                if not icu_df.empty:
+                    icu_df["source_clean_tok"] = icu_df["raw_label"].map(clean_formulary_token)
+                    icu_df = self._expand_token_matches(icu_df, qmap)
+                    if not icu_df.empty:
+                        icu_df["channel"] = "icu_pump"
+                        icu_df["is_verified_admin"] = True
+                        icu_df["is_rx_order"] = False
+                        icu_df["has_linked_upstream_order"] = False
+                        icu_df["route_literal_source"] = ""
+                        icu_df["route_evidence_source"] = "icu_ordercategory"
+                        icu_df["src_drug_type"] = ""
+                        icu_df["src_prod_desc"] = ""
+                        icu_df["src_admin_type"] = ""
+                        icu_df["dose_conflict_flag"] = False
+                        frames.append(icu_df)
+
+            # 5) ED Pyxis (optional separately distributed MIMIC-IV-ED module — preflight to avoid UndefinedTable, C13!)
+            if include_ed_pyxis:
+                cur_ed = self.conn.cursor()
+                try:
+                    cur_ed.execute("SELECT to_regclass('mimiciv_ed.pyxis') IS NOT NULL AND to_regclass('mimiciv_ed.edstays') IS NOT NULL;")
+                    has_ed_tables = bool(cur_ed.fetchone()[0])
+                finally:
+                    cur_ed.close()
+                if not has_ed_tables:
+                    warnings.warn(
+                        "Optional MIMIC-IV-ED tables (mimiciv_ed.pyxis / mimiciv_ed.edstays) are not installed; "
+                        "skipping ED Pyxis provenance extraction. Pass include_ed_pyxis=False (or --no-ed-pyxis) to silence.",
+                        UserWarning,
+                        stacklevel=2,
+                    )
+                else:
+                    lk_sql, lk_p = _like_clause("p.name")
+                    pyx_df = _q(f"""
+                        SELECT c.cohort_key, p.charttime AS event_time, p.charttime AS event_end_time,
+                               LOWER(TRIM(REGEXP_REPLACE(p.name, '\\s+', ' ', 'g'))) AS raw_label
+                        FROM mimiciv_ed.pyxis p
+                        JOIN mimiciv_ed.edstays e ON p.stay_id = e.stay_id
+                        JOIN pg_temp.{tmp_tbl} c ON e.hadm_id = c.hadm_id
+                        WHERE p.name IS NOT NULL AND TRIM(p.name) <> ''
+                          {pyx_win}
+                          {lk_sql};
+                    """, pyx_w_params + lk_p)
+                    if not pyx_df.empty:
+                        pyx_df["source_clean_tok"] = pyx_df["raw_label"].map(clean_formulary_token)
+                        pyx_df = self._expand_token_matches(pyx_df, qmap)
+                        if not pyx_df.empty:
+                            pyx_df["channel"] = "ed_pyxis"
+                            pyx_df["is_verified_admin"] = False
+                            pyx_df["is_rx_order"] = False
+                            pyx_df["has_linked_upstream_order"] = False
+                            pyx_df["route_literal_source"] = ""
+                            pyx_df["route_evidence_source"] = "none_observed"
+                            pyx_df["src_drug_type"] = ""
+                            pyx_df["src_prod_desc"] = ""
+                            pyx_df["src_admin_type"] = ""
+                            pyx_df["src_icu_ordercat"] = ""
+                            pyx_df["dose_val"] = np.nan
+                            pyx_df["dose_unit"] = None
+                            pyx_df["dose_conflict_flag"] = False
+                            frames.append(pyx_df)
+
+        except Exception:
             if self._owns_conn:
-                self.conn.commit()
+                try:
+                    self.conn.rollback()
+                except Exception:
+                    pass
+            raise
         finally:
-            cur_d.close()
+            cur_d = self.conn.cursor()
+            try:
+                cur_d.execute(f"DROP TABLE IF EXISTS pg_temp.{tmp_tbl};")
+                if self._owns_conn:
+                    self.conn.commit()
+            except Exception:
+                pass
+            finally:
+                cur_d.close()
 
         return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
 
@@ -1133,6 +1200,7 @@ class Rx2MarEngine:
         stem_pat = "|".join(re.escape(s) for s in stems) if stems is not None else None
 
         rx_chunks = []
+        rx_link_chunks = []
         for ch in pd.read_csv(
             rx_path,
             usecols=["hadm_id", "pharmacy_id", "starttime", "stoptime", "drug", "route", "drug_type", "prod_strength", "dose_val_rx", "dose_unit_rx"],
@@ -1142,11 +1210,16 @@ class Rx2MarEngine:
             ch = ch[ch["hadm_id"].isin(hadm_ids) & ch["drug"].notna()]
             if ch.empty:
                 continue
+            # Keep unfiltered cohort linkage pool so differently named linked Rx still supply routes (C06)
+            lk = ch.loc[ch["pharmacy_id"].notna(), ["hadm_id", "pharmacy_id", "starttime", "stoptime", "route", "prod_strength"]]
+            if not lk.empty:
+                rx_link_chunks.append(lk)
             if stem_pat is not None:
                 ch = ch[ch["drug"].astype(str).str.lower().str.contains(stem_pat, regex=True)]
             if not ch.empty:
                 rx_chunks.append(ch)
         rx_all = pd.concat(rx_chunks, ignore_index=True) if rx_chunks else pd.DataFrame()
+        rx_link_all = pd.concat(rx_link_chunks, ignore_index=True) if rx_link_chunks else pd.DataFrame()
 
         allowed_evt = ({"Applied", "Confirmed"} if include_nwicu_confirmed else {"Applied"}) | set(self.ont.nwicu_not_given)
         em_chunks = []
@@ -1170,7 +1243,7 @@ class Rx2MarEngine:
             id_col=id_col, hadm_col=hadm_col,
             include_icu_pump=False, include_ed_pyxis=False, include_upstream_pharmacy=False,
             include_nwicu_confirmed=include_nwicu_confirmed,
-            override_frames={"prescriptions": rx_all, "emar": em_all},
+            override_frames={"prescriptions": rx_all, "prescriptions_link": rx_link_all, "emar": em_all},
             is_nwicu=True,
         )
 
@@ -1202,17 +1275,44 @@ class Rx2MarEngine:
         })
         frames = []
 
-        # Raw prescription candidate table for PER-EVENT causal as-of linkage (fixes P0-02 & P1-03!)
+        # Raw prescription candidate table for PER-EVENT causal as-of linkage (excludes inverted/cancelled orders — C02!)
         rx_src = src.get("prescriptions")
+        rx_link_src = src.get("prescriptions_link") if src.get("prescriptions_link") is not None else rx_src
         rx_cand = None
-        if rx_src is not None and not rx_src.empty and "pharmacy_id" in rx_src.columns:
-            rc = rx_src[["hadm_id", "pharmacy_id", "starttime"] + [c for c in ["route", "prod_strength"] if c in rx_src.columns]].copy()
+        if rx_link_src is not None and not rx_link_src.empty and "pharmacy_id" in rx_link_src.columns:
+            keep_c = ["hadm_id", "pharmacy_id", "starttime"] + [c for c in ["stoptime", "route", "prod_strength"] if c in rx_link_src.columns]
+            rc = rx_link_src[keep_c].copy()
             rc = rc[rc["pharmacy_id"].notna()].copy()
             if not rc.empty:
                 rc["_lk_rx_start"] = pd.to_datetime(rc["starttime"])
-                rc["_lk_route"] = rc["route"].fillna("").astype(str).str.strip() if "route" in rc.columns else ""
-                rc["_lk_prod"] = rc["prod_strength"].fillna("").astype(str).str.strip() if "prod_strength" in rc.columns else ""
-                rx_cand = rc[["hadm_id", "pharmacy_id", "_lk_rx_start", "_lk_route", "_lk_prod"]].copy()
+                if "stoptime" in rc.columns:
+                    rc_stop = pd.to_datetime(rc["stoptime"])
+                    rc = rc[rc_stop.isna() | (rc_stop >= rc["_lk_rx_start"])].copy()
+                if not rc.empty:
+                    rc["_lk_route"] = rc["route"].fillna("").astype(str).str.strip() if "route" in rc.columns else ""
+                    rc["_lk_prod"] = rc["prod_strength"].fillna("").astype(str).str.strip() if "prod_strength" in rc.columns else ""
+                    rx_cand = rc[["hadm_id", "pharmacy_id", "_lk_rx_start", "_lk_route", "_lk_prod"]].copy()
+
+        # In-memory pharmacy fallback candidate table (uses COALESCE(entertime, starttime), excludes inverted — C03!)
+        ph_src_all = src.get("pharmacy")
+        ph_cand = None
+        if ph_src_all is not None and not ph_src_all.empty and "pharmacy_id" in ph_src_all.columns and "route" in ph_src_all.columns:
+            pkeep = ["hadm_id", "pharmacy_id"] + [c for c in ["entertime", "starttime", "stoptime", "route"] if c in ph_src_all.columns]
+            pc = ph_src_all[pkeep].copy()
+            pc = pc[pc["pharmacy_id"].notna()].copy()
+            if not pc.empty:
+                et_c = pd.to_datetime(pc["entertime"]) if "entertime" in pc.columns else pd.Series(pd.NaT, index=pc.index)
+                st_c = pd.to_datetime(pc["starttime"]) if "starttime" in pc.columns else pd.Series(pd.NaT, index=pc.index)
+                pc["_lk_ph_time"] = et_c.fillna(st_c)
+                if "stoptime" in pc.columns:
+                    pc_stop = pd.to_datetime(pc["stoptime"])
+                    pc_eff_st = st_c.fillna(et_c)
+                    pc = pc[pc_stop.isna() | pc_eff_st.isna() | (pc_stop >= pc_eff_st)].copy()
+                if not pc.empty:
+                    pc["_lk_route"] = pc["route"].fillna("").astype(str).str.strip()
+                    pc = pc[pc["_lk_route"] != ""].copy()
+                    if not pc.empty:
+                        ph_cand = pc[["hadm_id", "pharmacy_id", "_lk_ph_time", "_lk_route"]].copy()
 
         # 1) Prescriptions
         if rx_src is not None and not rx_src.empty:
@@ -1263,14 +1363,76 @@ class Rx2MarEngine:
                 e["source_clean_tok"] = e["medication"].map(clean_fn)
                 e = self._expand_token_matches(e, qmap)
                 if not e.empty:
+                    # In-memory emar_detail grain dedup & dose/route conflict detection (M04!)
+                    dose_conflict_arr = np.zeros(len(e), dtype=bool)
+                    all_routes_arr = np.full(len(e), "", dtype=object)
+                    if "emar_id" in e.columns and "emar_seq" in e.columns:
+                        has_keys = e["emar_id"].notna() & e["emar_seq"].notna()
+                        if has_keys.any() and e.loc[has_keys].duplicated(subset=["_rx2mar_cid", "drug", "emar_id", "emar_seq"]).any():
+                            e_keyed = e.loc[has_keys].copy()
+                            e_unkeyed = e.loc[~has_keys].copy()
+                            dedup_rows = []
+                            for _, grp in e_keyed.groupby(["_rx2mar_cid", "drug", "emar_id", "emar_seq"], sort=False):
+                                base_r = grp.iloc[0].copy()
+                                if "route" in grp.columns:
+                                    rts_g = sorted({str(x).strip() for x in grp["route"].dropna() if str(x).strip()})
+                                    base_r["_all_rt_g"] = " | ".join(rts_g)
+                                    base_r["route"] = rts_g[0] if len(rts_g) == 1 else ("ambiguous_detail_conflict" if len(rts_g) > 1 else "")
+                                else:
+                                    base_r["_all_rt_g"] = ""
+                                if "administration_type" in grp.columns:
+                                    ats_g = sorted({str(x).strip() for x in grp["administration_type"].dropna() if str(x).strip()})
+                                    base_r["administration_type"] = " | ".join(ats_g)
+                                if "product_description" in grp.columns:
+                                    ps_g = sorted({str(x).strip() for x in grp["product_description"].dropna() if str(x).strip()})
+                                    base_r["product_description"] = " | ".join(ps_g)
+                                dv_col = "dose_given" if "dose_given" in grp.columns else None
+                                du_col = "dose_given_unit" if "dose_given_unit" in grp.columns else None
+                                if dv_col or du_col:
+                                    tuples_g = set()
+                                    for _, gr in grp.iterrows():
+                                        dv = str(gr[dv_col]).strip() if (dv_col and pd.notna(gr[dv_col])) else ""
+                                        du = str(gr[du_col]).strip() if (du_col and pd.notna(gr[du_col])) else ""
+                                        if dv or du:
+                                            tuples_g.add((dv, du))
+                                    if len(tuples_g) > 1:
+                                        base_r["_dc_g"] = True
+                                        if dv_col: base_r[dv_col] = np.nan
+                                        if du_col: base_r[du_col] = None
+                                    else:
+                                        base_r["_dc_g"] = False
+                                        if len(tuples_g) == 1:
+                                            dv1, du1 = next(iter(tuples_g))
+                                            if not (dv1 and du1):
+                                                if dv_col: base_r[dv_col] = np.nan
+                                                if du_col: base_r[du_col] = None
+                                else:
+                                    base_r["_dc_g"] = False
+                                dedup_rows.append(base_r)
+                            e_k_df = pd.DataFrame(dedup_rows)
+                            if not e_unkeyed.empty:
+                                e_unkeyed["_dc_g"] = False
+                                e_unkeyed["_all_rt_g"] = ""
+                                e = pd.concat([e_k_df, e_unkeyed], ignore_index=True)
+                            else:
+                                e = e_k_df.reset_index(drop=True)
+                            dose_conflict_arr = e.pop("_dc_g").to_numpy(dtype=bool, copy=True)
+                            all_routes_arr = e.pop("_all_rt_g").to_numpy(dtype=object, copy=True)
+
                     e = e.reset_index(drop=True)
                     e["_em_rid"] = np.arange(len(e))
                     native_rt = e["route"].fillna("").astype(str).str.strip() if "route" in e.columns else pd.Series("", index=e.index)
                     native_ps = e["product_description"].fillna("").astype(str) if "product_description" in e.columns else pd.Series("", index=e.index)
-                    has_up = e["has_upstream_order"].fillna(False).astype(bool).to_numpy() if "has_upstream_order" in e.columns else np.zeros(len(e), dtype=bool)
-                    lit_rt = native_rt.to_numpy(dtype=object)
+                    # Writable NumPy copies for pandas 3.0 copy-on-write safety (C04!)
+                    if "has_upstream_order" in e.columns:
+                        from .episodes import _to_strict_bool
+                        has_up = _to_strict_bool(e["has_upstream_order"].fillna(False), "has_upstream_order")
+                    else:
+                        has_up = np.zeros(len(e), dtype=bool)
+                    lit_rt = native_rt.to_numpy(dtype=object, copy=True)
                     ev_src = np.where(native_rt != "", "emar_native", "none_observed").astype(object)
-                    prod_use = native_ps.to_numpy(dtype=object)
+                    prod_use = native_ps.to_numpy(dtype=object, copy=True)
+                    src_all_rt = all_routes_arr.copy()
 
                     if rx_cand is not None and "pharmacy_id" in e.columns:
                         # Filter candidate prescription links STRICTLY per eMAR row BEFORE aggregating route!
@@ -1288,8 +1450,9 @@ class Rx2MarEngine:
                             if not asof_rows.empty:
                                 for rid, grp in asof_rows.groupby("_em_rid", sort=False):
                                     rts = sorted({x for x in grp["_lk_route"] if x})
-                                    prods = [x for x in grp["_lk_prod"] if x]
-                                    asof_summary[int(rid)] = (rts, prods[0] if prods else "")
+                                    # Only inherit product when all agreeing candidates match (M03 determinism!)
+                                    prods = sorted({x for x in grp["_lk_prod"] if x})
+                                    asof_summary[int(rid)] = (rts, prods[0] if len(prods) == 1 else "")
 
                             for idx_i, rid in enumerate(e["_em_rid"].to_numpy()):
                                 rid_i = int(rid)
@@ -1304,9 +1467,33 @@ class Rx2MarEngine:
                                             ev_src[idx_i] = "linked_rx_asof_inherited"
                                         elif len(rts) > 1:
                                             lit_rt[idx_i] = "ambiguous_detail_conflict"
+                                            src_all_rt[idx_i] = " | ".join(rts)
                                             ev_src[idx_i] = "linked_rx_ambiguous"
                                 elif rid_i in fut_rids and lit_rt[idx_i] == "":
                                     ev_src[idx_i] = "linked_rx_future_blocked"
+
+                    # In-memory pharmacy fallback when native & linked_rx routes are absent (C03!)
+                    if ph_cand is not None and "pharmacy_id" in e.columns:
+                        pm = e[["_em_rid", "hadm_id", "pharmacy_id", "event_time"]].merge(
+                            ph_cand, on=["hadm_id", "pharmacy_id"], how="inner"
+                        )
+                        if not pm.empty:
+                            pm_ok = pm[pm["_lk_ph_time"].notna() & (pm["_lk_ph_time"] <= pm["event_time"])]
+                            if not pm_ok.empty:
+                                ph_sum = {int(rid): sorted({x for x in grp["_lk_route"] if x}) for rid, grp in pm_ok.groupby("_em_rid", sort=False)}
+                                for idx_i, rid in enumerate(e["_em_rid"].to_numpy()):
+                                    rid_i = int(rid)
+                                    if rid_i in ph_sum:
+                                        has_up[idx_i] = True
+                                        if lit_rt[idx_i] == "":
+                                            rts = ph_sum[rid_i]
+                                            if len(rts) == 1:
+                                                lit_rt[idx_i] = rts[0]
+                                                ev_src[idx_i] = "pharmacy_asof_inherited"
+                                            elif len(rts) > 1:
+                                                lit_rt[idx_i] = "ambiguous_detail_conflict"
+                                                src_all_rt[idx_i] = " | ".join(rts)
+                                                ev_src[idx_i] = "pharmacy_ambiguous"
 
                     is_giv = e["event_txt"].isin(giv_set)
                     e["channel"] = np.where(is_giv, "emar_admin", "emar_not_given")
@@ -1314,6 +1501,7 @@ class Rx2MarEngine:
                     e["is_rx_order"] = False
                     e["has_linked_upstream_order"] = has_up
                     e["route_literal_source"] = lit_rt
+                    e["src_all_routes"] = src_all_rt
                     e["route_evidence_source"] = ev_src
                     e["src_drug_type"] = ""
                     e["src_prod_desc"] = prod_use
@@ -1321,12 +1509,12 @@ class Rx2MarEngine:
                     e["src_icu_ordercat"] = ""
                     e["dose_val"] = e["dose_given"] if "dose_given" in e.columns else np.nan
                     e["dose_unit"] = e["dose_given_unit"] if "dose_given_unit" in e.columns else None
-                    e["dose_conflict_flag"] = False
+                    e["dose_conflict_flag"] = dose_conflict_arr
                     e = e.drop(columns=[id_col], errors="ignore").rename(columns={"_rx2mar_cid": id_col})
                     frames.append(e[[
                         id_col, "drug", "source_clean_tok", "channel", "is_verified_admin", "is_rx_order",
                         "has_linked_upstream_order", "event_time", "event_end_time",
-                        "route_literal_source", "route_evidence_source", "src_drug_type", "src_prod_desc",
+                        "route_literal_source", "src_all_routes", "route_evidence_source", "src_drug_type", "src_prod_desc",
                         "src_admin_type", "src_icu_ordercat", "raw_label", "dose_val", "dose_unit", "dose_conflict_flag",
                     ]])
 
@@ -1514,6 +1702,8 @@ def reconcile_cohort(
 ) -> pd.DataFrame:
     if id_col not in cohort_df.columns:
         raise ValueError(f"cohort_df missing id_col='{id_col}'")
+    if cohort_df[id_col].isna().any():
+        raise ValueError(f"cohort_df contains null identifiers in id_col='{id_col}'")
     if cohort_df[id_col].duplicated().any():
         raise ValueError(f"cohort_df has duplicate identifiers in id_col='{id_col}'")
 
@@ -1971,9 +2161,16 @@ def audit_exposure(
                 raise ValueError(f"outcome_col='{outcome_col}' must be strictly binary {{0, 1}}; invalid values: {bad_vals[:5]}")
 
     if cohort_df is not None:
+        if id_col not in cohort_df.columns:
+            raise KeyError(f"Column '{id_col}' not found in cohort_df")
+        if cohort_df[id_col].isna().any():
+            raise ValueError(f"cohort_df contains null identifiers in id_col='{id_col}'")
+        if cohort_df[id_col].duplicated().any():
+            raise ValueError(f"cohort_df contains duplicate identifiers in id_col='{id_col}' (cannot merge safely).")
         if any(x is not None for x in [in_high_emar_era_col, adm_yr_lo_col, anchor_year_group_col, anchor_year_col]):
+            matched_coh = cohort_df[cohort_df[id_col].isin(work[id_col])].copy()
             era_warning = _evaluate_mimic_calendar_era(
-                cohort_df,
+                matched_coh if not matched_coh.empty else cohort_df.iloc[0:0],
                 in_high_emar_era_col=in_high_emar_era_col,
                 adm_yr_lo_col=adm_yr_lo_col,
                 adm_yr_hi_col=adm_yr_hi_col,
@@ -1990,12 +2187,22 @@ def audit_exposure(
                     raise KeyError(f"Column '{c}' not found in cohort_df")
                 merge_cols.append(c)
         if len(merge_cols) > 1:
-            work = work.merge(cohort_df[merge_cols], on=id_col, how="left")
+            work = work.merge(cohort_df[merge_cols], on=id_col, how="left", validate="many_to_one")
 
     rows = []
+    if work.empty:
+        return pd.DataFrame(columns=[
+            "drug", "n_cohort", "n_rx", "n_admin", "n_concordant", "n_order_no_obs_admin",
+            "n_admin_no_matched_rx", "no_exposure_detected", "p_pos", "r1_order_no_obs_admin_pct",
+            "r2_admin_no_matched_rx_pct", "observed_agreement", "cohen_kappa",
+            "median_evidence_shift_hr", "pct_shift_gt_1h", "raw_route_unresolved_pct",
+            "resolved_route_unresolved_pct", "any_event_unresolved_pct", "route_qc_tier",
+            "era_coverage_warning",
+        ])
+    from .episodes import _to_strict_bool
     for drug, g in work.groupby("drug", sort=True):
-        rx = g["rx_exposed"].to_numpy(dtype=int)
-        ad = g["admin_exposed"].to_numpy(dtype=int)
+        rx = _to_strict_bool(g["rx_exposed"], "rx_exposed").astype(int)
+        ad = _to_strict_bool(g["admin_exposed"], "admin_exposed").astype(int)
         n11 = int(((rx == 1) & (ad == 1)).sum())
         n10 = int(((rx == 1) & (ad == 0)).sum())
         n01 = int(((rx == 0) & (ad == 1)).sum())

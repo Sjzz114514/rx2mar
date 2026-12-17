@@ -171,14 +171,14 @@ def make_fig1() -> None:
 
     for cx, lbl in [
         (15.8, "Source EHR Tables"),
-        (48.8, "rx2mar v2.1.2 Engine"),
+        (48.8, "rx2mar v2.1.3 Engine"),
         (82.8, "Three-Tier Ascertainment Ladder"),
     ]:
         ax.text(cx, 31.6, lbl, ha="center", va="center", fontsize=9.6, fontweight="bold", color=C_SLATE)
 
     # Left top: MIMIC-IV (7 physical tables across 6 source groups)
     _rbox(ax, 1.0, 14.0, 29.6, 15.6, "#F0F6FA", C_BLUE, lw=1.4, rad=0.95)
-    ax.text(2.5, 27.3, "MIMIC-IV v3.1 (8 tables, 5 groups)", fontsize=8.8, fontweight="bold", color=C_BLUE, va="center")
+    ax.text(2.5, 27.3, "MIMIC-IV v3.1 (8 tables + 2 lookup)", fontsize=8.5, fontweight="bold", color=C_BLUE, va="center")
     ax.text(2.5, 24.4, "152,394 admissions (≥2017)", fontsize=7.6, color=C_SLATE, va="center")
     sub_m4 = [
         (2.4, 19.3, 8.0, 3.5, "poe / detail", "Order entry", "#FFFFFF", C_GRAY),

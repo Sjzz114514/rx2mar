@@ -21,6 +21,35 @@ import numpy as np
 import pandas as pd
 
 
+def _to_strict_bool(values: np.ndarray | pd.Series, name: str = "flag") -> np.ndarray:
+    """Convert binary flag array strictly to bool, rejecting strings ('0'/'False'), NaNs, and non-binary floats."""
+    s = pd.Series(values)
+    if s.isna().any():
+        raise ValueError(f"Binary indicator '{name}' contains missing/NaN values.")
+    if pd.api.types.is_bool_dtype(s):
+        return s.to_numpy(dtype=bool, copy=True)
+    if pd.api.types.is_numeric_dtype(s):
+        arr = s.to_numpy(dtype=float, copy=False)
+        if not np.all(np.isin(arr, [0.0, 1.0])):
+            bad = arr[~np.isin(arr, [0.0, 1.0])][:5].tolist()
+            raise ValueError(f"Binary indicator '{name}' must contain only {{0, 1}}; got {bad}.")
+        return arr == 1.0
+    out = np.empty(len(s), dtype=bool)
+    for i, v in enumerate(s.tolist()):
+        if isinstance(v, (bool, np.bool_)):
+            out[i] = bool(v)
+        elif isinstance(v, (int, np.integer)) and int(v) in (0, 1):
+            out[i] = int(v) == 1
+        elif isinstance(v, (float, np.floating)) and np.isfinite(v) and float(v) in (0.0, 1.0):
+            out[i] = float(v) == 1.0
+        else:
+            raise ValueError(
+                f"Binary indicator '{name}' received non-binary value {v!r} ({type(v).__name__}); "
+                f"expected strictly bool or {{0, 1}}."
+            )
+    return out
+
+
 STATE_LABELS = {
     0: "State 0: Unexposed (no Rx or Admin evidence)",
     1: "State 1: Rx & Admin co-observed",
@@ -81,11 +110,13 @@ def classify_five_states(
       51 = State 5a (Rx=0 & Admin=0 & Pyxis dispensing only)
       52 = State 5b (Rx=0 & Admin=0 & upstream POE/Pharmacy order only)
     """
-    rx = np.asarray(has_rx, dtype=bool)
-    ad = np.asarray(has_admin, dtype=bool)
-    ord_up = np.asarray(has_upstream_order, dtype=bool)
-    ng = np.asarray(has_explicit_not_given, dtype=bool)
-    pyx = np.zeros_like(rx, dtype=bool) if has_pyxis is None else np.asarray(has_pyxis, dtype=bool)
+    rx = _to_strict_bool(has_rx, "has_rx")
+    ad = _to_strict_bool(has_admin, "has_admin")
+    ord_up = _to_strict_bool(has_upstream_order, "has_upstream_order")
+    ng = _to_strict_bool(has_explicit_not_given, "has_explicit_not_given")
+    pyx = np.zeros_like(rx, dtype=bool) if has_pyxis is None else _to_strict_bool(has_pyxis, "has_pyxis")
+    if not (len(rx) == len(ad) == len(ord_up) == len(ng) == len(pyx)):
+        raise ValueError("All inputs to classify_five_states must have identical length.")
 
     state = np.zeros(len(rx), dtype=int)
     state[rx & ad] = 1

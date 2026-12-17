@@ -40,6 +40,10 @@ def invert_2x2_exposure(
     a_obs: float, b_obs: float, c_obs: float, d_obs: float,
     se_cases: float, sp_cases: float, se_controls: float, sp_controls: float,
 ) -> Optional[Tuple[float, float, float, float]]:
+    if not all(np.isfinite(p) and 0.0 <= float(p) <= 1.0 for p in (se_cases, sp_cases, se_controls, sp_controls)):
+        return None
+    if not all(np.isfinite(x) and float(x) >= 0.0 for x in (a_obs, b_obs, c_obs, d_obs)):
+        return None
     denom1 = se_cases + sp_cases - 1.0
     denom0 = se_controls + sp_controls - 1.0
     if denom1 <= 1e-6 or denom0 <= 1e-6:
@@ -61,13 +65,17 @@ def probabilistic_qba_2x2(
     se_controls_prior: Optional[BetaPrior] = None, sp_controls_prior: Optional[BetaPrior] = None,
     n_iter: int = 5000, seed: int = 42, include_random_error: bool = True,
 ) -> Dict[str, float]:
+    if int(n_iter) <= 0:
+        raise ValueError(f"n_iter must be a positive integer, got {n_iter}")
+    if any(x < 0 for x in (a_obs, b_obs, c_obs, d_obs)):
+        raise ValueError("Observed 2x2 counts must be nonnegative.")
     rng = np.random.default_rng(seed)
     se1 = se_cases_prior.sample(rng, n_iter)
     sp1 = sp_cases_prior.sample(rng, n_iter)
     se0 = se1 if se_controls_prior is None else se_controls_prior.sample(rng, n_iter)
     sp0 = sp1 if sp_controls_prior is None else sp_controls_prior.sample(rng, n_iter)
 
-    or_obs = (a_obs * d_obs) / max(1e-9, b_obs * c_obs)
+    or_obs = float((a_obs * d_obs) / (b_obs * c_obs)) if (b_obs > 0 and c_obs > 0) else np.nan
     se_log_or_obs = np.sqrt(1.0 / max(1, a_obs) + 1.0 / max(1, b_obs) + 1.0 / max(1, c_obs) + 1.0 / max(1, d_obs))
 
     log_ors_sys, log_ors_tot = [], []
@@ -136,10 +144,14 @@ def record_level_qba_logistic(
     se0_s = se1_s if se_controls_prior is None else se_controls_prior.sample(rng, n_iter)
     sp0_s = sp1_s if sp_controls_prior is None else sp_controls_prior.sample(rng, n_iter)
 
+    if int(n_iter) <= 0:
+        raise ValueError(f"n_iter must be a positive integer, got {n_iter}")
     lor_draws, rd_draws, prev_draws = [], [], []
+    n_rejected_inversion = 0
     for i in range(n_iter):
         rec = invert_2x2_exposure(a_obs, b_obs_c, c_obs, d_obs, se1_s[i], sp1_s[i], se0_s[i], sp0_s[i])
         if rec is None:
+            n_rejected_inversion += 1
             continue
         at, bt, ct, dt = rec
         ppv1 = np.clip((se1_s[i] * at) / max(1e-9, se1_s[i] * at + (1.0 - sp1_s[i]) * ct), 0.0, 1.0)
@@ -164,6 +176,7 @@ def record_level_qba_logistic(
         "aor_obs_lo": float(np.exp(b_obs - 1.96 * se_b_obs)),
         "aor_obs_hi": float(np.exp(b_obs + 1.96 * se_b_obs)),
         "valid_draw_rate": len(lor_draws) / n_iter,
+        "n_rejected_inversion": int(n_rejected_inversion),
     }
     if len(lor_draws) >= 20:
         ors = np.exp(np.asarray(lor_draws))
@@ -193,6 +206,9 @@ def _fit_pv_strata(
         yv = sub[true_col].astype(float).to_numpy()
         Xv = (sub[feature_cols].astype(float).to_numpy() - mu) / sd
         des = np.column_stack([np.ones(len(yv)), Xv])
+        if len(yv) == 0:
+            fits[r_val] = (np.full(des.shape[1], np.nan), np.full((des.shape[1], des.shape[1]), np.nan))
+            continue
         if yv.sum() < 5 or (len(yv) - yv.sum()) < 5:
             p_const = np.clip(yv.mean(), 1e-4, 1.0 - 1e-4)
             b = np.zeros(des.shape[1])
@@ -223,6 +239,9 @@ def _predict_pv_probs(
         if not mask.any():
             continue
         b_hat, cov = fits[r_val]
+        if not (np.all(np.isfinite(b_hat)) and np.all(np.isfinite(cov))):
+            lp[mask] = np.nan
+            continue
         if rng is not None:
             b_draw = rng.multivariate_normal(b_hat, cov)
         else:
@@ -260,6 +279,8 @@ def conditional_pv_qba_v2(
     Plus optional logit transport shift `delta_shifts = (d_r1_y1, d_r1_y0, d_r0_y1, d_r0_y0)`
     for transportability tipping-point stress tests!
     """
+    if int(n_iter) <= 0:
+        raise ValueError(f"n_iter must be a positive integer, got {n_iter}")
     feat_cols = ([outcome_col] + covariate_cols) if include_outcome_in_pv else list(covariate_cols)
     v_cols = list(dict.fromkeys([outcome_col, proxy_col, true_col] + covariate_cols))
     t_cols = list(dict.fromkeys([outcome_col, proxy_col] + covariate_cols + ([true_col] if true_col in df_target.columns else [])))
@@ -289,9 +310,28 @@ def conditional_pv_qba_v2(
 
     rng = np.random.default_rng(seed)
     rd_draws, lor_draws, prev_draws = [], [], []
+    if not np.all(np.isfinite(p_hat_pt)):
+        return {
+            "n_val": len(val),
+            "n_target": len(tgt),
+            "include_outcome_in_pv": int(include_outcome_in_pv),
+            "status": "unsupported_target_stratum",
+            "valid_draw_rate": 0.0,
+            "rd_obs": rd_obs,
+            "aor_obs": float(np.exp(lor_obs)) if np.isfinite(lor_obs) else np.nan,
+            "prev_obs": float(rt.mean()) if len(rt) > 0 else np.nan,
+            "rd_qba_median": np.nan,
+            "aor_qba_median": np.nan,
+            "aor_qba_lo": np.nan,
+            "aor_qba_hi": np.nan,
+            "prev_qba_median": np.nan,
+            "brier": np.nan,
+        }
     for _ in range(n_iter):
         p_draw = _predict_pv_probs(tgt, proxy_col, feat_cols, mu_f, sd_f, fits, rng=rng,
                                    delta_r1_y1=d11, delta_r1_y0=d10, delta_r0_y1=d01, delta_r0_y0=d00, y_target=yt)
+        if not np.all(np.isfinite(p_draw)):
+            continue
         e_star = (rng.random(len(yt)) < p_draw).astype(float)
         if e_star.sum() < 5 or (len(yt) - e_star.sum()) < 5:
             continue
@@ -305,6 +345,7 @@ def conditional_pv_qba_v2(
         "n_val": len(val),
         "n_target": len(tgt),
         "include_outcome_in_pv": int(include_outcome_in_pv),
+        "status": "ok" if len(lor_draws) >= 20 else "insufficient_valid_draws",
         "valid_draw_rate": len(lor_draws) / n_iter,
         "rd_obs": rd_obs,
         "aor_obs": float(np.exp(lor_obs)),
@@ -383,8 +424,13 @@ def sesp_reparameterized_qba_v2(
     mu_f = Xv_raw.mean(axis=0)
     sd_f = np.where(Xv_raw.std(axis=0) > 1e-9, Xv_raw.std(axis=0), 1.0)
 
+    if int(n_iter) <= 0:
+        raise ValueError(f"n_iter must be a positive integer, got {n_iter}")
     def _fit_bin(sub_df, y_name):
         yv = sub_df[y_name].astype(float).to_numpy()
+        p_dim = 1 + len(feat_cols)
+        if len(yv) == 0 or yv.sum() < 5 or (len(yv) - yv.sum()) < 5:
+            return np.full(p_dim, np.nan), np.full((p_dim, p_dim), np.nan)
         Xv = (sub_df[feat_cols].astype(float).to_numpy() - mu_f) / sd_f
         des = np.column_stack([np.ones(len(yv)), Xv])
         res = sm.GLM(yv, des, family=sm.families.Binomial()).fit(maxiter=60, disp=False)
@@ -395,6 +441,19 @@ def sesp_reparameterized_qba_v2(
     sp_sub["_neg_r"] = 1 - sp_sub[proxy_col].astype(int)
     sp_b, sp_cov = _fit_bin(sp_sub, "_neg_r")
     pi_b, pi_cov = _fit_bin(val, true_col)
+    if not all(np.all(np.isfinite(arr)) for arr in (se_b, se_cov, sp_b, sp_cov, pi_b, pi_cov)):
+        return {
+            "n_target": len(tgt),
+            "status": "unsupported_validation_stratum",
+            "valid_draw_rate": 0.0,
+            "cal_boundary_hit": False,
+            "cal_max_rx_gap": np.nan,
+            "rd_qba_median": np.nan,
+            "aor_qba_median": np.nan,
+            "aor_qba_lo": np.nan,
+            "aor_qba_hi": np.nan,
+            "prev_qba_median": np.nan,
+        }
 
     Xt_f = (tgt[feat_cols].astype(float).to_numpy() - mu_f) / sd_f
     des_t = np.column_stack([np.ones(len(tgt)), Xt_f])
@@ -411,29 +470,38 @@ def sesp_reparameterized_qba_v2(
     shift_pi = np.zeros(len(tgt))
     cal_boundary_hit = False
     cal_max_rx_gap = 0.0
+    cal_skipped_strata = 0
     for yv in (0, 1):
         m = (yt == yv)
         if m.sum() < 10:
+            cal_skipped_strata += 1
             continue
-        obs_r = rt[m].mean()
-        # Grid/bisection for scalar shift c so mean(pi(c)*se + (1-pi(c))*(1-sp)) == obs_r
-        # Bounded to [-2.5, 2.5] to prevent degenerate boundary collapse when target transport violates Se/Sp bounds
+        obs_r = float(rt[m].mean())
+        def _pred_at(c_val: float) -> float:
+            pi_m = expit(lp_pi[m] + c_val)
+            return float(np.mean(pi_m * se_pt[m] + (1.0 - pi_m) * (1.0 - sp_pt[m])))
         lo_c, hi_c = -2.5, 2.5
-        for _ in range(25):
-            mid = 0.5 * (lo_c + hi_c)
-            pi_m = expit(lp_pi[m] + mid)
-            pred_r = np.mean(pi_m * se_pt[m] + (1.0 - pi_m) * (1.0 - sp_pt[m]))
-            if pred_r < obs_r:
-                lo_c = mid
-            else:
-                hi_c = mid
-        c_hat = 0.5 * (lo_c + hi_c)
-        shift_pi[m] = c_hat
-        pi_final = expit(lp_pi[m] + c_hat)
-        pred_final = float(np.mean(pi_final * se_pt[m] + (1.0 - pi_final) * (1.0 - sp_pt[m])))
-        cal_max_rx_gap = max(cal_max_rx_gap, abs(pred_final - float(obs_r)))
-        if abs(c_hat) >= 2.45:
+        f_lo = _pred_at(lo_c) - obs_r
+        f_hi = _pred_at(hi_c) - obs_r
+        # Handle BOTH increasing (Se+Sp > 1) and decreasing (Se+Sp < 1) monotonicity regimes (C08)!
+        if f_lo * f_hi > 0:
+            c_hat = lo_c if abs(f_lo) <= abs(f_hi) else hi_c
             cal_boundary_hit = True
+        else:
+            increasing = f_hi >= f_lo
+            for _ in range(30):
+                mid = 0.5 * (lo_c + hi_c)
+                f_mid = _pred_at(mid) - obs_r
+                if (f_mid < 0) == increasing:
+                    lo_c = mid
+                else:
+                    hi_c = mid
+            c_hat = 0.5 * (lo_c + hi_c)
+            if abs(c_hat) >= 2.45:
+                cal_boundary_hit = True
+        shift_pi[m] = c_hat
+        pred_final = _pred_at(c_hat)
+        cal_max_rx_gap = max(cal_max_rx_gap, abs(pred_final - obs_r))
 
     def _bayes_pv(se_v, sp_v, pi_v):
         ppv = (se_v * pi_v) / np.maximum(1e-9, se_v * pi_v + (1.0 - sp_v) * (1.0 - pi_v))
@@ -460,9 +528,11 @@ def sesp_reparameterized_qba_v2(
     rd_obs, lor_obs, _ = _fit_std_rd_and_lor(yt, rt.astype(float), Xt_std)
     out = {
         "n_target": len(tgt),
+        "status": "ok" if len(lor_draws) >= 20 else "insufficient_valid_draws",
         "valid_draw_rate": len(lor_draws) / n_iter,
         "cal_boundary_hit": bool(cal_boundary_hit),
-        "cal_max_rx_gap": round(float(cal_max_rx_gap), 4),
+        "cal_skipped_strata": int(cal_skipped_strata),
+        "cal_max_rx_gap": round(float(cal_max_rx_gap), 4) if cal_skipped_strata < 2 else np.nan,
         "rd_obs": rd_obs,
         "aor_obs": float(np.exp(lor_obs)),
         "rd_qba_median": float(np.median(rd_draws)) if len(rd_draws) >= 20 else np.nan,
@@ -502,6 +572,9 @@ def qba_tipping_point_grid(
       1. Uniform shift across both outcomes (d_r1_y1 = d_r1_y0 = log(m))
       2. Differential outcome-dependent shift (d_r1_y1 = +log(m), d_r1_y0 = -log(m))
     """
+    for mult in odds_multipliers:
+        if not np.isfinite(mult) or float(mult) <= 0.0:
+            raise ValueError(f"odds_multipliers must contain strictly positive finite values; got {mult!r}")
     rows = []
     for mode in ("uniform_ppv_shift", "differential_y_shift"):
         for mult in odds_multipliers:

@@ -1,5 +1,5 @@
 """
-rx2mar Command-Line Interface (v2.1.2 — Audit-Hardened).
+rx2mar Command-Line Interface (v2.1.3 — Audit-Hardened).
 
 Examples:
   # 1. Offline pre-study formulary discordance lookup across 708 MIMIC-IV tokens (340 NWICU-matched):
@@ -32,7 +32,7 @@ def main(argv: list[str] | None = None) -> int:
     p_scr = sub.add_parser("screen", help="Offline descriptive formulary discordance lookup (708 MIMIC-IV tokens).")
     p_scr.add_argument("--drugs", type=str, default=None, help="Comma-separated drug names or canonical tokens.")
     p_scr.add_argument("--triage-band", type=str, default=None, choices=["High", "Moderate", "Low", "VeryLow", "Sparse"], help="Filter by MIMIC-IV operational triage heuristic.")
-    p_scr.add_argument("--dual-hospital-same-dir", action="store_true", help="Show drugs with >=20% discordance in the SAME direction in both MIMIC-IV and NWICU.")
+    p_scr.add_argument("--dual-hospital-same-dir", action="store_true", help="Show drugs flagged with >=20% discordance in the SAME direction in both MIMIC-IV and NWICU (requires atlas denominator support; 62 flagged entries).")
     p_scr.add_argument("--dual-hospital-any-dir", action="store_true", help="Show drugs with >=20% discordance in ANY direction in both MIMIC-IV and NWICU.")
     p_scr.add_argument("--domain", type=str, default=None, help="Filter formulary domain (e.g., Systemic_Therapeutic).")
     p_scr.add_argument("--include-sparse-aliases", action="store_true", help="Include sparse/alias token variants.")
@@ -93,13 +93,15 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd == "reconcile":
         coh = pd.read_csv(args.cohort)
+        if coh.empty:
+            parser.error("Input cohort CSV is empty (0 rows).")
         win = None if args.full_admission else (float(args.window_start), float(args.window_end))
         route_arg = [x.strip() for x in args.route.split(",") if x.strip()] if args.route else None
         if args.db == "mimic4":
             eng = connect_mimic4(args.dsn)
         else:
             if not args.data_dir:
-                raise ValueError("--data-dir is required when --db nwicu")
+                parser.error("--data-dir is required when --db nwicu")
             eng = connect_nwicu(args.data_dir)
 
         try:
