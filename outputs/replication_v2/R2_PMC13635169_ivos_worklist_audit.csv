@@ -1,0 +1,7 @@
+split,worklist_tier,n_ranked_days,n_unique_adm,n_unique_patients,apparent_readiness_pct,joint_readiness_and_C36_pct,joint_readiness_and_C48_pct,C36_ineligible_share_pct,C48_ineligible_share_pct,B36_ineligible_share_pct,B48_ineligible_share_pct
+Author_Temporal_Split_ge2019_Test,Top-5%,1106,728,701,51.45,46.84,48.64,8.86,5.24,10.31,6.6
+Author_Temporal_Split_ge2019_Test,Top-10%,2211,1294,1245,44.91,40.98,42.79,8.64,5.02,9.86,6.24
+Author_Temporal_Split_ge2019_Test,Top-20%,4423,2274,2163,36.74,33.71,35.13,8.18,4.57,9.45,5.83
+High_eMAR_PatientDisjoint_70_30,Top-5%,666,422,405,54.2,50.45,52.55,6.01,3.45,8.86,6.16
+High_eMAR_PatientDisjoint_70_30,Top-10%,1332,772,741,46.4,43.02,44.82,6.76,3.9,9.08,6.16
+High_eMAR_PatientDisjoint_70_30,Top-20%,2664,1375,1301,36.94,34.46,35.7,6.42,3.75,8.48,5.86

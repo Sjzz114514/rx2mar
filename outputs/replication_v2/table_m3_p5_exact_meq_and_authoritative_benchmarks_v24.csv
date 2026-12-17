@@ -1,0 +1,29 @@
+study_id,endpoint,scale,est,ci_lo,ci_hi,n_boot_req,n_boot_valid,ci_excludes_0,M_eq_95ci,F_eq_ratio_factor,within_sym_factor_1_10,within_arith_090_110,within_exploratory_factor_1_25,arm_sig_agree_adapted,arm_est_in_ref_ci_adapted,both_arms_nonsig,decoupled_summary
+R7,Author MAP@3 (A_on_C - A_internal),MAP@3,-0.2276,-0.2561,-0.1993,1000,1000,True,0.2561,,,,,,,,Detectable_Drift (95% CI excludes 0)
+R9,"Median DE24 (C - A, Strict Common)",mL/mg,-3.8125,-5.5292,-1.2446,1000,1000,True,5.5292,,,,,,,,Detectable_Drift (95% CI excludes 0)
+R2 (Worklist),Fixed-Queue Top-10% Joint-Yield Shift (Joint36 - Apparent),pp,-3.93,-4.9,-3.1,1000,1000,True,4.9,,,,,,,,Detectable_Drift (95% CI excludes 0)
+R2 (AUROC),Common-Test Aggregate AUROC (C - A),AUROC,-0.0012,-0.0037,0.001,1000,1000,False,0.0037,,,,,,,,CI_Spans_0 (95% CI containment bound = 0.0037 AUROC)
+R4 (Unadj DM B-A),28d Mortality Unadjusted_DM (Contrast_B_minus_A),pp,-2.47,-4.03,-0.91,2000,2000,True,4.03,,,,,True,True,False,Detectable_Drift (95% CI excludes 0)
+R4 (AIPW-RF B-A),28d Mortality AIPW_RFReg_5fold (Contrast_B_minus_A),pp,-1.38,-3.23,0.51,2000,2000,False,3.23,,,,,True,True,False,CI_Spans_0 (95% CI containment bound = 3.2300 pp)
+R4 (AIPW-RF C-A),28d Mortality AIPW_RFReg_5fold (Contrast_Cmatched_minus_A),pp,-0.72,-1.49,0.09,2000,2000,False,1.49,,,,,True,True,False,CI_Spans_0 (95% CI containment bound = 1.4900 pp)
+R5,30d Mortality Cox log-HR (C - A),log-HR,-0.0263,-0.0907,0.0341,1000,998,False,0.0907,1.0949,True,True,True,True,True,True,No_Detectable_Drift_Within_Factor_1.10
+R6,"28d Mortality Landmark Cox log-HR (Alb<3.0, C - A)",log-HR,0.0268,-0.5619,0.8707,1000,1000,False,0.8707,2.3886,False,False,False,True,True,True,Uncertain_Wide_CI_Exceeds_Factor_1.25
+R10 (Common BaseECG),"28d QTc Cox log-HR (Strict_Common_BaseECG, C - A)",log-HR,-0.0244,-0.2149,0.1471,1000,1000,False,0.2149,1.2397,False,False,True,True,True,True,No_Detectable_Drift_Within_Factor_1.25_Only
+R10 (Union All BaseECG),"28d QTc Cox log-HR (Union_All_BaseECG, C - A)",log-HR,-0.013,-0.3055,0.2884,1000,1000,False,0.3055,1.3573,False,False,False,True,True,True,Uncertain_Wide_CI_Exceeds_Factor_1.25
+R10 (Union Base+Fu ECG),"28d QTc Cox log-HR (Union_BaseAndFuECG, C - A)",log-HR,0.1487,-0.115,0.4113,1000,1000,False,0.4113,1.5088,False,False,False,True,True,True,Uncertain_Wide_CI_Exceeds_Factor_1.25
+NR3-2 (M4 C-A_author),7d Delirium OW log-OR (C - A_author),log-OR,0.0228,-0.0492,0.097,1000,1000,False,0.097,1.1019,False,False,True,True,True,False,No_Detectable_Drift_Within_Factor_1.25_Only
+NR3-2 (M4 C_strict-C),7d Delirium OW log-OR (C_strict - C),log-OR,0.0084,0.0012,0.0156,1000,1000,True,0.0156,1.0158,True,True,True,True,True,False,Detectable_Drift_AND_Within_Factor_1.10
+NR3-2 (M4 C-D_RxOnly),7d Delirium OW log-OR (C - D_RxOnly),log-OR,-0.0163,-0.0894,0.0577,1000,1000,False,0.0894,1.0935,True,True,True,True,True,False,No_Detectable_Drift_Within_Factor_1.10
+NR3-2 (NWICU ICU C-A),7d ICU AP Proxy OW log-OR (C - A),log-OR,0.0057,-0.0429,0.0546,1000,1000,False,0.0546,1.0562,True,True,True,True,True,True,No_Detectable_Drift_Within_Factor_1.10
+NR3-2 (NWICU Hosp C-A),7d Hosp AP Proxy OW log-OR (C - A),log-OR,0.0227,-0.0278,0.0749,1000,1000,False,0.0749,1.0778,True,True,True,True,True,True,No_Detectable_Drift_Within_Factor_1.10
+R11 (MLP AUROC),Continuous AUROC (A_on_C - A_on_A),AUROC,-0.0099,-0.0137,-0.0062,1000,1000,True,0.0137,,,,,,,,Detectable_Drift (95% CI excludes 0)
+R11 (LGB AUROC),Continuous AUROC (A_on_C - A_on_A),AUROC,-0.0123,-0.0159,-0.0088,1000,1000,True,0.0159,,,,,,,,Detectable_Drift (95% CI excludes 0)
+R11 (MLP TPR@FPR10),Fold-Val-Frozen FPR10 TPR (A_on_C - A_on_A),pp,-5.3457,-6.4787,-4.304,1000,1000,True,6.4787,,,,,,,,Detectable_Drift (95% CI excludes 0)
+R11 (MLP Brier),Brier Score (A_on_C - A_on_A),Brier,0.013,0.011,0.0152,1000,1000,True,0.0152,,,,,,,,Detectable_Drift (95% CI excludes 0)
+"R11 (MLP AUROC, OuttimeCap)",Continuous AUROC (Acap_on_C - Acap_on_Acap),AUROC,-0.0115,-0.0153,-0.0077,1000,1000,True,0.0153,,,,,,,,"Detectable_Drift (95% CI excludes 0) | timing: n_sw=1,024, n_days=13,968, kappa=0.8240, shifted=21.5% (20.4% earlier/1.1% later, mean -0.21 d, flips 459/29)"
+"R11 (MLP Brier, OuttimeCap)",Brier Score (Acap_on_C - Acap_on_Acap),Brier,0.0138,0.0121,0.0159,1000,1000,True,0.0159,,,,,,,,"Detectable_Drift (95% CI excludes 0) | timing: n_sw=1,024, n_days=13,968, kappa=0.8240, shifted=21.5% (20.4% earlier/1.1% later, mean -0.21 d, flips 459/29)"
+"R11 (MLP TPR@FPR10, OuttimeCap)",Fold-Val-Frozen FPR10 TPR (Acap_on_C - Acap_on_Acap),pp,-5.4685,-6.4739,-4.4328,1000,1000,True,6.4739,,,,,,,,"Detectable_Drift (95% CI excludes 0) | timing: n_sw=1,024, n_days=13,968, kappa=0.8240, shifted=21.5% (20.4% earlier/1.1% later, mean -0.21 d, flips 459/29)"
+"R11 (MLP AUROC, NoFB)",Continuous AUROC (A_on_Cnf - A_on_A),AUROC,-0.0107,-0.0144,-0.0071,1000,1000,True,0.0144,,,,,,,,"Detectable_Drift (95% CI excludes 0) | timing: n_sw=1,022, n_days=12,432, kappa=0.7742, shifted=21.7% (20.3% earlier/1.5% later, mean -0.21 d, flips 444/27)"
+"R11 (MLP Brier, NoFB)",Brier Score (A_on_Cnf - A_on_A),Brier,0.0138,0.0117,0.0158,1000,1000,True,0.0158,,,,,,,,"Detectable_Drift (95% CI excludes 0) | timing: n_sw=1,022, n_days=12,432, kappa=0.7742, shifted=21.7% (20.3% earlier/1.5% later, mean -0.21 d, flips 444/27)"
+"R11 (MLP TPR@FPR10, NoFB)",Fold-Val-Frozen FPR10 TPR (A_on_Cnf - A_on_A),pp,-5.6969,-6.748,-4.6139,1000,1000,True,6.748,,,,,,,,"Detectable_Drift (95% CI excludes 0) | timing: n_sw=1,022, n_days=12,432, kappa=0.7742, shifted=21.7% (20.3% earlier/1.5% later, mean -0.21 d, flips 444/27)"
+"R11 (MLP AUROC, C vs B)",Continuous AUROC (A_on_C - A_on_B),AUROC,0.0032,0.0014,0.0051,1000,1000,True,0.0051,,,,,,,,Detectable_Drift (95% CI excludes 0)

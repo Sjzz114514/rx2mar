@@ -1,0 +1,17 @@
+split,analysis,arm,n_test_days,n_test_adm,n_test_patients,pos_rate_pct,auroc,auprc,brier,prec_top10_pct,prec_top5_pct
+Author_Temporal_Split_ge2019_Test,Analysis_A_Arm_Specific_Queue,A_author_rx,22114,6244,5768,11.28,0.8564,0.4182,0.0796,44.91,51.45
+Author_Temporal_Split_ge2019_Test,Analysis_A_Arm_Specific_Queue,B_clean_emar,20583,5956,5516,11.02,0.8549,0.4174,0.0782,43.88,52.58
+Author_Temporal_Split_ge2019_Test,Analysis_A_Arm_Specific_Queue,B48_clean_emar,21693,6096,5638,11.34,0.8553,0.4199,0.0801,44.91,51.61
+Author_Temporal_Split_ge2019_Test,Analysis_A_Arm_Specific_Queue,C_rx2mar,20979,6076,5621,11.1,0.8563,0.42,0.0785,44.76,51.29
+Author_Temporal_Split_ge2019_Test,Analysis_A_Arm_Specific_Queue,C48_rx2mar,22152,6217,5743,11.45,0.8574,0.4264,0.0803,45.6,53.61
+Author_Temporal_Split_ge2019_Test,Analysis_B_Common_Test,A_author_rx,20551,5947,5508,11.03,0.8572,0.4162,0.0781,44.43,51.65
+Author_Temporal_Split_ge2019_Test,Analysis_B_Common_Test,B_clean_emar,20551,5947,5508,11.03,0.855,0.4183,0.0782,43.89,52.53
+Author_Temporal_Split_ge2019_Test,Analysis_B_Common_Test,C_rx2mar,20551,5947,5508,11.03,0.856,0.4198,0.0782,44.48,51.26
+High_eMAR_PatientDisjoint_70_30,Analysis_A_Arm_Specific_Queue,A_author_rx,13318,3820,3449,11.35,0.8599,0.4319,0.0792,46.4,54.2
+High_eMAR_PatientDisjoint_70_30,Analysis_A_Arm_Specific_Queue,B_clean_emar,12438,3648,3305,11.18,0.8569,0.428,0.0784,47.03,54.18
+High_eMAR_PatientDisjoint_70_30,Analysis_A_Arm_Specific_Queue,B48_clean_emar,13062,3740,3381,11.42,0.8593,0.4419,0.079,47.24,57.12
+High_eMAR_PatientDisjoint_70_30,Analysis_A_Arm_Specific_Queue,C_rx2mar,12772,3733,3374,11.2,0.8594,0.432,0.0783,46.91,55.24
+High_eMAR_PatientDisjoint_70_30,Analysis_A_Arm_Specific_Queue,C48_rx2mar,13437,3826,3450,11.5,0.8612,0.4463,0.0792,47.4,55.21
+High_eMAR_PatientDisjoint_70_30,Analysis_B_Common_Test,A_author_rx,12420,3641,3299,11.18,0.8596,0.4255,0.0784,46.22,53.78
+High_eMAR_PatientDisjoint_70_30,Analysis_B_Common_Test,B_clean_emar,12420,3641,3299,11.18,0.8569,0.4282,0.0785,47.02,54.11
+High_eMAR_PatientDisjoint_70_30,Analysis_B_Common_Test,C_rx2mar,12420,3641,3299,11.18,0.8586,0.4304,0.0783,46.62,55.39

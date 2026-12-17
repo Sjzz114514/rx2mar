@@ -1,0 +1,14 @@
+population,step5_base_adm,arm,n_stays_step6,n_adm_final,n_patients,n_calc_de24,n_calc_de72,de_unit,dr_rate_pct,auroc_dr_uo3000,auroc_q1_de24,auroc_q1_de72,median_dose24_mg,median_de24_ml_per_mg,spearman_rho_de24,median_de72_ml_per_mg,spearman_rho_de72
+Stage1_Full_v31,1967,Arm_A,1692,1505,1431,1146,776,mL/mg,77.01,0.5723,0.7822,0.7706,60.0,24.13,-0.5241,31.05,-0.4611
+High_eMAR_Strict_ge2017,649,Arm_A,569,501,482,398,260,mL/mg,77.45,0.5498,0.7688,0.797,80.0,18.72,-0.5444,22.38,-0.5114
+High_eMAR_Strict_ge2017,649,Arm_B,567,500,480,380,259,mL/mg,78.2,0.5369,0.765,0.7378,80.0,21.68,-0.4749,29.9,-0.3723
+High_eMAR_Strict_ge2017,649,Arm_C,593,519,499,420,268,mL/mg,78.03,0.5463,0.7767,0.7998,80.0,16.78,-0.5391,18.68,-0.5163
+High_eMAR_Strict_ge2017,649,Arm_D,610,530,510,0,0,mL/mg,78.87,0.5377,,,,,,,
+High_eMAR_Strict_ge2017_ProratedInfusion_Sens,649,Arm_A,569,501,482,399,260,mL/mg,77.45,0.5498,0.7819,0.8061,80.0,19.25,-0.5467,23.03,-0.5073
+High_eMAR_Strict_ge2017_ProratedInfusion_Sens,649,Arm_C,593,519,499,421,268,mL/mg,78.03,0.5463,0.782,0.8103,80.0,17.12,-0.5398,19.15,-0.5107
+Cross_Boundary_Standalone,268,Arm_A,221,197,185,150,109,mL/mg,73.6,0.5032,0.7268,0.7393,80.0,19.77,-0.5073,23.9,-0.4346
+Cross_Boundary_Standalone,268,Arm_B,177,157,150,125,82,mL/mg,75.8,0.5504,0.7106,0.7,60.0,23.3,-0.4086,37.28,-0.2723
+Cross_Boundary_Standalone,268,Arm_C,234,206,193,166,106,mL/mg,73.79,0.5016,0.7507,0.7324,80.0,18.16,-0.5226,19.92,-0.4237
+Cross_Boundary_Standalone,268,Arm_D,245,212,197,0,0,mL/mg,74.53,0.5028,,,,,,,
+Cross_Boundary_Standalone_ProratedInfusion_Sens,268,Arm_A,221,197,185,150,109,mL/mg,73.6,0.5032,0.7411,0.7364,80.0,19.77,-0.5071,24.69,-0.4296
+Cross_Boundary_Standalone_ProratedInfusion_Sens,268,Arm_C,234,206,193,166,106,mL/mg,73.79,0.5016,0.7364,0.7381,80.0,18.16,-0.5207,19.92,-0.4236

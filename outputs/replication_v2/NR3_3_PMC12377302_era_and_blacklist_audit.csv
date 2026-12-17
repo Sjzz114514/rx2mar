@@ -1,0 +1,7 @@
+stratum,n_avp_admissions,n_unique_patients,hc_rx_n,hc_author_emar_marginal_n,hc_rx_and_emar_n,hc_rx_missed_by_emar_n,hc_nonascertainment_pct,abx_rx_or_icu_n,abx_author_emar_marginal_n,abx_ref_and_emar_n,abx_missed_by_emar_n,abx_nonascertainment_pct
+ALL_MIMIC4_v3.1,5479,5276,1016,636,610,406,39.96,4992,3086,3048,1944,38.94
+v2.2_approx_hi_le2019,4113,3992,680,326,304,376,55.29,3769,1902,1890,1879,49.85
+Pre_eMAR_le2013,1233,1212,200,0,0,200,100.0,1126,1,1,1125,99.91
+Transition_2014_2016,1184,1158,183,61,61,122,66.67,1071,457,453,618,57.7
+Cross_Boundary,445,430,85,58,57,28,32.94,422,361,360,62,14.69
+High_eMAR_Strict_ge2017,2617,2531,548,517,492,56,10.22,2373,2267,2234,139,5.86

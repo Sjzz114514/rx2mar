@@ -1,0 +1,7 @@
+stratum,n_sepsis_stays,n_unique_patients,p4_any_steroid,p4_any_pct,rx2mar_any_union,rx2mar_any_pct,rx_any_steroid,rx_any_pct,p4_ge120,p4_route_unit_clean_ge120,p4_stdpharm_ge120,flip_route_unit_120,flip_stdpharm_120,rx_pos_but_p4_zero_stays,nonascertainment_share_of_rx_pct,blinded_study_drug_stays_excluded_rx2mar
+ALL_MIMIC4_v3.1_AuthorCTE,37892,29600,3788,10.0,3837,10.13,8365,22.08,1436,1436,1320,0,116,4618,55.21,66.0
+v2.2_approx_hi_le2019,30568,24317,1826,5.97,1869,6.11,6246,20.43,776,776,712,0,64,4440,71.09,
+Pre_eMAR_le2013,13603,11323,0,0.0,2,0.01,2815,20.69,0,0,0,0,0,2815,100.0,
+Transition_2014_2016,9002,7675,369,4.1,393,4.37,1713,19.03,164,164,154,0,10,1347,78.63,
+Cross_Boundary_lo_lt2017_hi_ge2017,2902,2304,504,17.37,512,17.64,678,23.36,189,189,169,0,20,181,26.7,
+High_eMAR_Strict_ge2017,12385,10161,2915,23.54,2930,23.66,3159,25.51,1083,1083,997,0,86,275,8.71,

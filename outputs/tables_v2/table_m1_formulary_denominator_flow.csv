@@ -1,0 +1,2 @@
+total_formulary_tokens,unique_ingredient_parents,r1_eligible_rx_ge1,r1_excluded_rx_eq0,r2_defined_admin_ge1,r2_excluded_admin_eq0,r2_rx_present_model_eligible,r2_structural_rx0_100pct_tokens,nwicu_matched_r1_ge50,nwicu_matched_r2_ge50
+708,541,662,46,691,17,645,46,265,258

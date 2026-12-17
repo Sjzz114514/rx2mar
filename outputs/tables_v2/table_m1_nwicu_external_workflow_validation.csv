@@ -1,0 +1,5 @@
+outcome,nwicu_cohort,n_matched_drugs,n_in_m4_n270_train,n_unique_parents,mimic_model_spearman_rho,mimic_model_spearman_p,mimic_model_pearson_r,mimic_model_raw_oos_r2,mimic_model_mae_pp,calibration_intercept_pp,calibration_slope,direct_m4_rate_spearman_rho,direct_m4_rate_mae_pp,interpretation
+r1_Ordered_Not_Given,NWICU_Matched_DenGe50,263,155,260,0.5227,7.6982701192902e-20,0.6037,0.1269,9.72,2.81,0.632,0.676,9.39,Rank and partial absolute transport
+r1_Ordered_Not_Given,NWICU_Matched_DenGe385,139,119,138,0.5252,3.189282831201697e-11,0.5724,0.0857,10.97,2.69,0.625,0.6788,9.38,Rank transport present; absolute hospital-level calibration shifts require local recalibration
+r2_Given_Without_Rx,NWICU_Matched_DenGe50,255,153,252,0.4734,1.2018068143956537e-15,0.4011,-1.0483,13.47,-1.32,0.386,0.4205,14.18,Rank transport present; absolute hospital-level calibration shifts require local recalibration
+r2_Given_Without_Rx,NWICU_Matched_DenGe385,130,114,130,0.4764,1.0085582311893614e-08,0.6284,-2.268,12.96,-2.99,0.433,0.4187,11.39,Rank transport present; absolute hospital-level calibration shifts require local recalibration

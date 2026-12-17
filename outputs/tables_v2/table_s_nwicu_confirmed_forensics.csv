@@ -1,0 +1,13 @@
+database,event_category,group,total_rows,exact_hour_rows,exact_hour_pct,after_disch_rows,after_disch_pct,after_stop_rows,after_stop_pct,post_expired_disch_rows,post_deathtime_rows,post_mortem_rows
+NWICU,Applied,"NWICU Applied
+(Primary Reference)
+(7.12M)",7123564,194313,2.73,4414,0.06,4463.0,0.06,2244,5279,2244
+NWICU,Confirmed,"NWICU Confirmed
+(Unexecuted Scheduled)
+(9.78M)",9783138,8138806,83.19,5241014,53.57,7814122.0,79.87,1304563,420808,1304563
+NWICU,Not Given,"NWICU Not Given
+(Withheld / Refused)
+(2.29M)",2289912,306700,13.39,106813,4.66,168727.0,7.37,33652,20271,33652
+MIMIC-IV,Given (Primary),"MIMIC-IV Given
+(Primary Reference)
+(31.63M)",31628154,904968,2.86,19082,0.063,,,9557,1464,9557

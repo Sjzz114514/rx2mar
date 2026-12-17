@@ -1,0 +1,21 @@
+clean_tok,transition_stage,pre_l1_n_pat_any,quarantine_category,rationale
+adenosine_liver_flush,preL1_728_to_v2.1.1_719,83,L1_flush_circuit,Flush/dwell/CRRT non-therapeutic circuit excluded by 5-layer L1 filter (reproduced directly by live Postgres set subtraction)
+citrate_dextrose_3_crrt,preL1_728_to_v2.1.1_719,314,L1_flush_circuit,Flush/dwell/CRRT non-therapeutic circuit excluded by 5-layer L1 filter (reproduced directly by live Postgres set subtraction)
+crrt,preL1_728_to_v2.1.1_719,143,L1_flush_circuit,Flush/dwell/CRRT non-therapeutic circuit excluded by 5-layer L1 filter (reproduced directly by live Postgres set subtraction)
+gt_flush,preL1_728_to_v2.1.1_719,2324,L1_flush_circuit,Flush/dwell/CRRT non-therapeutic circuit excluded by 5-layer L1 filter (reproduced directly by live Postgres set subtraction)
+heparin_dwell,preL1_728_to_v2.1.1_719,625,L1_flush_circuit,Flush/dwell/CRRT non-therapeutic circuit excluded by 5-layer L1 filter (reproduced directly by live Postgres set subtraction)
+heparin_flush,preL1_728_to_v2.1.1_719,6788,L1_flush_circuit,Flush/dwell/CRRT non-therapeutic circuit excluded by 5-layer L1 filter (reproduced directly by live Postgres set subtraction)
+heparin_left_ventricle,preL1_728_to_v2.1.1_719,65,L1_flush_circuit,Flush/dwell/CRRT non-therapeutic circuit excluded by 5-layer L1 filter (reproduced directly by live Postgres set subtraction)
+sodium_chloride_0_9_flush,preL1_728_to_v2.1.1_719,70264,L1_flush_circuit,Flush/dwell/CRRT non-therapeutic circuit excluded by 5-layer L1 filter (reproduced directly by live Postgres set subtraction)
+sodium_chloride_0_9_flush_for_crrt,preL1_728_to_v2.1.1_719,322,L1_flush_circuit,Flush/dwell/CRRT non-therapeutic circuit excluded by 5-layer L1 filter (reproduced directly by live Postgres set subtraction)
+acd-a_citrate,v2.1.1_719_to_v2.1.2_708,183,L1_flush_circuit,CRRT regional citrate anticoagulant circuit solution
+acetaminophen/placebo,v2.1.1_719_to_v2.1.2_708,69,L1_blinded_study_drug,Blinded clinical trial investigational/placebo drug
+amnioinfusion,v2.1.1_719_to_v2.1.2_708,56,L1_non_drug_placeholder,Obstetric procedure placeholder (clinician-requested removal)
+gastric_meds,v2.1.1_719_to_v2.1.2_708,2683,L1_non_drug_placeholder,ICU generic order placeholder (non-specific drug)
+insulin_pump,v2.1.1_719_to_v2.1.2_708,213,L1_non_drug_placeholder,Device placeholder (not an administered insulin dose)
+inv-acetaminophen,v2.1.1_719_to_v2.1.2_708,94,L1_blinded_study_drug,Investigational clinical trial formulation (INV- prefix)
+inv-thiamine,v2.1.1_719_to_v2.1.2_708,205,L1_blinded_study_drug,Investigational clinical trial formulation (INV- prefix)
+prismasate,v2.1.1_719_to_v2.1.2_708,411,L1_flush_circuit,CRRT continuous hemofiltration dialysate
+sodium_citrate_4,v2.1.1_719_to_v2.1.2_708,459,L1_flush_circuit,CRRT/catheter citrate lock solution
+thiamine_or_placebo,v2.1.1_719_to_v2.1.2_708,54,L1_blinded_study_drug,Blinded clinical trial investigational/placebo drug (clinician-requested removal)
+vancomycin_pharmacy_to_dose,v2.1.1_719_to_v2.1.2_708,95,L1_non_drug_placeholder,Pharmacy consult placeholder (not an administered dose)

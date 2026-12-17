@@ -1,0 +1,4 @@
+database,arm,n_analysis,n_curr_adm_dx_used,n_ppi,n_fam,ess_ppi,ess_fam,icu_events_ppi,icu_events_fam,icu_ow_risk_ppi_pct,icu_ow_risk_fam_pct,icu_ow_rd_pp,icu_ow_or,icu_ow_log_or,icu_iptw_or,icu_crude_or,hosp_events_ppi,hosp_events_fam,hosp_ow_risk_ppi_pct,hosp_ow_risk_fam_pct,hosp_ow_rd_pp,hosp_ow_or,hosp_ow_log_or,hosp_iptw_or,hosp_crude_or,negctl_hypo_ow_rd_pp,negctl_hypo_ow_or
+NWICU,NW_A_author_confirmed_applied,8603,489,6282,2321,4431.9,2148.2,407,135,5.891,5.756,0.135,1.0249,0.0246,0.9633,1.1218,516,189,7.441,8.129,-0.688,0.9086,-0.0959,0.8918,1.0095,1.163,1.2494
+NWICU,NW_C_rx2mar_applied_only,8643,490,6313,2330,4514.2,2166.8,405,133,5.819,5.655,0.164,1.0308,0.0303,0.9893,1.1324,515,183,7.335,7.848,-0.513,0.9295,-0.0732,0.9283,1.0421,1.123,1.2412
+NWICU,NW_C_rx2mar_strict_prior_dx,8691,0,6342,2349,4546.3,2184.3,412,138,5.855,5.859,-0.004,0.9992,-0.0008,0.9686,1.1131,525,189,7.409,8.139,-0.731,0.9031,-0.102,0.9033,1.0315,1.107,1.2372

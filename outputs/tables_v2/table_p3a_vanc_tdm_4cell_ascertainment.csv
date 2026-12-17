@@ -1,0 +1,9 @@
+stratum,cell,n_admissions,n_tdm_tested_4_48h,tdm_test_rate_pct,tdm_median_ug_ml,tdm_ge5_pct,tdm_ge10_pct
+All_High_eMAR,Rx1_Adm1,15209,5108,33.59,14.0,98.3,77.5
+All_High_eMAR,Rx1_Adm0,1226,300,24.47,14.2,99.0,76.0
+All_High_eMAR,Rx0_Adm1,3944,337,8.54,12.0,95.5,63.2
+All_High_eMAR,Rx0_Adm0,132015,279,0.21,16.0,98.9,77.8
+Non_Transfer_Only,Rx1_Adm1,10058,3302,32.83,13.7,98.5,76.6
+Non_Transfer_Only,Rx1_Adm0,741,135,18.22,13.3,98.5,70.4
+Non_Transfer_Only,Rx0_Adm1,2826,232,8.21,11.35,96.6,59.9
+Non_Transfer_Only,Rx0_Adm0,99566,131,0.13,15.7,97.7,75.6

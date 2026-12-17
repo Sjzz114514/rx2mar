@@ -1,0 +1,14 @@
+{
+  "build_version": "2.1.2",
+  "train_2017_2019_adms": 53172,
+  "train_2017_2019_pats": 38759,
+  "holdout_2020_2022_strict_disjoint_adms": 38511,
+  "holdout_2020_2022_strict_disjoint_pats": 29596,
+  "dropped_cross_period_adms": 5088,
+  "dropped_cross_period_pats": 2994,
+  "low_emar_le2013_disjoint_adms": 122993,
+  "low_emar_le2013_dropped_overlap_pats": 10962,
+  "eicu_ge80pct_hospitals": 151,
+  "eicu_ge80pct_stays": 109253,
+  "elapsed_sec": 266.2
+}

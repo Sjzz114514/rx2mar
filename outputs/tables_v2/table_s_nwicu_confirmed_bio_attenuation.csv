@@ -1,0 +1,19 @@
+probe,group,n_lab,mean_delta,se_delta,median_delta
+"Heparin Ther. (IV)
+ΔaPTT (s)",Applied,1108,29.11,1.38,24.85
+"Heparin Ther. (IV)
+ΔaPTT (s)",Confirmed Only,85,8.53,3.92,9.4
+"Heparin Ther. (IV)
+ΔaPTT (s)",Rx Only (Not Given),35,9.6,8.98,1.9
+"Methylpred. (IV)
+ΔGlucose (mg/dL)",Applied,2096,50.19,1.87,41.0
+"Methylpred. (IV)
+ΔGlucose (mg/dL)",Confirmed Only,24,6.21,17.23,29.0
+"Methylpred. (IV)
+ΔGlucose (mg/dL)",Rx Only (Not Given),71,34.45,10.23,20.0
+"KCl Replace (PO/IV)
+ΔPotassium ×100 (mEq/L)",Applied,7955,23.86,0.82,20.0
+"KCl Replace (PO/IV)
+ΔPotassium ×100 (mEq/L)",Confirmed Only,91,13.08,11.7,30.0
+"KCl Replace (PO/IV)
+ΔPotassium ×100 (mEq/L)",Rx Only (Not Given),439,8.06,3.38,10.0

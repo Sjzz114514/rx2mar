@@ -1,0 +1,89 @@
+database,pair,group,n,cif_event_pct,cif_competing_exit_pct
+MIMIC-IV,"1. IV MgSO4 -> Hypermagnesemia >=2.6 (24-72h, excl OBS)",Rx=1,16070,9.81,17.39
+MIMIC-IV,"1. IV MgSO4 -> Hypermagnesemia >=2.6 (24-72h, excl OBS)",Rx=0,39636,3.15,32.24
+MIMIC-IV,"1. IV MgSO4 -> Hypermagnesemia >=2.6 (24-72h, excl OBS)",Admin=1,10792,8.85,20.91
+MIMIC-IV,"1. IV MgSO4 -> Hypermagnesemia >=2.6 (24-72h, excl OBS)",Admin=0,44914,4.16,29.65
+MIMIC-IV,"1. IV MgSO4 -> Hypermagnesemia >=2.6 (24-72h, excl OBS)",Rx1_Adm1,9301,9.47,19.34
+MIMIC-IV,"1. IV MgSO4 -> Hypermagnesemia >=2.6 (24-72h, excl OBS)",Rx1_Adm0,6769,10.28,14.7
+MIMIC-IV,"1. IV MgSO4 -> Hypermagnesemia >=2.6 (24-72h, excl OBS)",Rx0_Adm1,1491,4.96,30.72
+MIMIC-IV,"1. IV MgSO4 -> Hypermagnesemia >=2.6 (24-72h, excl OBS)",Rx0_Adm0,38145,3.08,32.3
+NWICU,"1. IV MgSO4 -> Hypermagnesemia >=2.6 (24-72h, excl OBS)",Rx=1,4749,5.01,27.42
+NWICU,"1. IV MgSO4 -> Hypermagnesemia >=2.6 (24-72h, excl OBS)",Rx=0,15125,3.35,31.19
+NWICU,"1. IV MgSO4 -> Hypermagnesemia >=2.6 (24-72h, excl OBS)",Admin=1,4535,4.98,27.7
+NWICU,"1. IV MgSO4 -> Hypermagnesemia >=2.6 (24-72h, excl OBS)",Admin=0,15339,3.38,31.05
+NWICU,"1. IV MgSO4 -> Hypermagnesemia >=2.6 (24-72h, excl OBS)",Rx1_Adm1,4530,4.99,27.66
+NWICU,"1. IV MgSO4 -> Hypermagnesemia >=2.6 (24-72h, excl OBS)",Rx1_Adm0,219,5.48,22.37
+NWICU,"1. IV MgSO4 -> Hypermagnesemia >=2.6 (24-72h, excl OBS)",Rx0_Adm1,5,0.0,60.0
+NWICU,"1. IV MgSO4 -> Hypermagnesemia >=2.6 (24-72h, excl OBS)",Rx0_Adm0,15120,3.35,31.18
+MIMIC-IV,2. IV Methylpred -> Hyperglycemia >=200 (24-72h),Rx=1,1189,15.05,20.77
+MIMIC-IV,2. IV Methylpred -> Hyperglycemia >=200 (24-72h),Rx=0,71080,5.33,32.24
+MIMIC-IV,2. IV Methylpred -> Hyperglycemia >=200 (24-72h),Admin=1,1741,11.09,24.41
+MIMIC-IV,2. IV Methylpred -> Hyperglycemia >=200 (24-72h),Admin=0,70528,5.36,32.24
+MIMIC-IV,2. IV Methylpred -> Hyperglycemia >=200 (24-72h),Rx1_Adm1,1023,13.69,21.31
+MIMIC-IV,2. IV Methylpred -> Hyperglycemia >=200 (24-72h),Rx1_Adm0,166,23.49,17.47
+MIMIC-IV,2. IV Methylpred -> Hyperglycemia >=200 (24-72h),Rx0_Adm1,718,7.38,28.83
+MIMIC-IV,2. IV Methylpred -> Hyperglycemia >=200 (24-72h),Rx0_Adm0,70362,5.31,32.28
+NWICU,2. IV Methylpred -> Hyperglycemia >=200 (24-72h),Rx=1,1179,15.86,27.82
+NWICU,2. IV Methylpred -> Hyperglycemia >=200 (24-72h),Rx=0,30348,7.49,32.99
+NWICU,2. IV Methylpred -> Hyperglycemia >=200 (24-72h),Admin=1,1333,13.88,29.78
+NWICU,2. IV Methylpred -> Hyperglycemia >=200 (24-72h),Admin=0,30194,7.54,32.93
+NWICU,2. IV Methylpred -> Hyperglycemia >=200 (24-72h),Rx1_Adm1,1108,15.34,28.25
+NWICU,2. IV Methylpred -> Hyperglycemia >=200 (24-72h),Rx1_Adm0,71,23.94,21.13
+NWICU,2. IV Methylpred -> Hyperglycemia >=200 (24-72h),Rx0_Adm1,225,6.67,37.33
+NWICU,2. IV Methylpred -> Hyperglycemia >=200 (24-72h),Rx0_Adm0,30123,7.5,32.96
+MIMIC-IV,3. Warfarin -> Supratherapeutic INR >=4.0 (24-120h),Rx=1,3029,8.78,52.39
+MIMIC-IV,3. Warfarin -> Supratherapeutic INR >=4.0 (24-120h),Rx=0,68980,0.41,50.71
+MIMIC-IV,3. Warfarin -> Supratherapeutic INR >=4.0 (24-120h),Admin=1,2728,8.91,55.39
+MIMIC-IV,3. Warfarin -> Supratherapeutic INR >=4.0 (24-120h),Admin=0,69281,0.44,50.6
+MIMIC-IV,3. Warfarin -> Supratherapeutic INR >=4.0 (24-120h),Rx1_Adm1,2485,8.89,54.69
+MIMIC-IV,3. Warfarin -> Supratherapeutic INR >=4.0 (24-120h),Rx1_Adm0,544,8.27,41.91
+MIMIC-IV,3. Warfarin -> Supratherapeutic INR >=4.0 (24-120h),Rx0_Adm1,243,9.05,62.55
+MIMIC-IV,3. Warfarin -> Supratherapeutic INR >=4.0 (24-120h),Rx0_Adm0,68737,0.38,50.67
+MIMIC-IV,"4. Therapeutic IV Heparin -> aPTT >100s (24-96h, Low-Discordance Positive PD Control)",Rx=1,4657,19.71,25.77
+MIMIC-IV,"4. Therapeutic IV Heparin -> aPTT >100s (24-96h, Low-Discordance Positive PD Control)",Rx=0,46331,2.01,39.27
+MIMIC-IV,"4. Therapeutic IV Heparin -> aPTT >100s (24-96h, Low-Discordance Positive PD Control)",Admin=1,4761,18.92,27.58
+MIMIC-IV,"4. Therapeutic IV Heparin -> aPTT >100s (24-96h, Low-Discordance Positive PD Control)",Admin=0,46227,2.05,39.12
+MIMIC-IV,"4. Therapeutic IV Heparin -> aPTT >100s (24-96h, Low-Discordance Positive PD Control)",Rx1_Adm1,4520,19.62,25.95
+MIMIC-IV,"4. Therapeutic IV Heparin -> aPTT >100s (24-96h, Low-Discordance Positive PD Control)",Rx1_Adm0,137,22.63,19.71
+MIMIC-IV,"4. Therapeutic IV Heparin -> aPTT >100s (24-96h, Low-Discordance Positive PD Control)",Rx0_Adm1,241,5.81,58.09
+MIMIC-IV,"4. Therapeutic IV Heparin -> aPTT >100s (24-96h, Low-Discordance Positive PD Control)",Rx0_Adm0,46090,1.99,39.17
+NWICU,"4. Therapeutic IV Heparin -> aPTT >100s (24-96h, Low-Discordance Positive PD Control)",Rx=1,1856,4.63,36.64
+NWICU,"4. Therapeutic IV Heparin -> aPTT >100s (24-96h, Low-Discordance Positive PD Control)",Rx=0,11194,0.8,37.94
+NWICU,"4. Therapeutic IV Heparin -> aPTT >100s (24-96h, Low-Discordance Positive PD Control)",Admin=1,1696,4.66,36.73
+NWICU,"4. Therapeutic IV Heparin -> aPTT >100s (24-96h, Low-Discordance Positive PD Control)",Admin=0,11354,0.85,37.91
+NWICU,"4. Therapeutic IV Heparin -> aPTT >100s (24-96h, Low-Discordance Positive PD Control)",Rx1_Adm1,1695,4.66,36.76
+NWICU,"4. Therapeutic IV Heparin -> aPTT >100s (24-96h, Low-Discordance Positive PD Control)",Rx1_Adm0,161,4.35,35.4
+NWICU,"4. Therapeutic IV Heparin -> aPTT >100s (24-96h, Low-Discordance Positive PD Control)",Rx0_Adm1,1,0.0,0.0
+NWICU,"4. Therapeutic IV Heparin -> aPTT >100s (24-96h, Low-Discordance Positive PD Control)",Rx0_Adm0,11193,0.8,37.94
+MIMIC-IV,"6. Insulin -> Any Biochem Hypoglycemia <70 (24-72h, excl hyperK rescue)",Rx=1,23413,4.28,22.92
+MIMIC-IV,"6. Insulin -> Any Biochem Hypoglycemia <70 (24-72h, excl hyperK rescue)",Rx=0,56752,2.67,34.57
+MIMIC-IV,"6. Insulin -> Any Biochem Hypoglycemia <70 (24-72h, excl hyperK rescue)",Admin=1,16729,4.58,24.26
+MIMIC-IV,"6. Insulin -> Any Biochem Hypoglycemia <70 (24-72h, excl hyperK rescue)",Admin=0,63436,2.76,32.99
+MIMIC-IV,"6. Insulin -> Any Biochem Hypoglycemia <70 (24-72h, excl hyperK rescue)",Rx1_Adm1,16073,4.67,22.89
+MIMIC-IV,"6. Insulin -> Any Biochem Hypoglycemia <70 (24-72h, excl hyperK rescue)",Rx1_Adm0,7340,3.42,22.98
+MIMIC-IV,"6. Insulin -> Any Biochem Hypoglycemia <70 (24-72h, excl hyperK rescue)",Rx0_Adm1,656,2.44,57.93
+MIMIC-IV,"6. Insulin -> Any Biochem Hypoglycemia <70 (24-72h, excl hyperK rescue)",Rx0_Adm0,56096,2.67,34.3
+NWICU,"6. Insulin -> Any Biochem Hypoglycemia <70 (24-72h, excl hyperK rescue)",Rx=1,9131,4.94,28.21
+NWICU,"6. Insulin -> Any Biochem Hypoglycemia <70 (24-72h, excl hyperK rescue)",Rx=0,29323,2.37,33.45
+NWICU,"6. Insulin -> Any Biochem Hypoglycemia <70 (24-72h, excl hyperK rescue)",Admin=1,7235,5.46,28.8
+NWICU,"6. Insulin -> Any Biochem Hypoglycemia <70 (24-72h, excl hyperK rescue)",Admin=0,31219,2.41,33.0
+NWICU,"6. Insulin -> Any Biochem Hypoglycemia <70 (24-72h, excl hyperK rescue)",Rx1_Adm1,7112,5.47,28.75
+NWICU,"6. Insulin -> Any Biochem Hypoglycemia <70 (24-72h, excl hyperK rescue)",Rx1_Adm0,2019,3.07,26.3
+NWICU,"6. Insulin -> Any Biochem Hypoglycemia <70 (24-72h, excl hyperK rescue)",Rx0_Adm1,123,4.88,31.71
+NWICU,"6. Insulin -> Any Biochem Hypoglycemia <70 (24-72h, excl hyperK rescue)",Rx0_Adm0,29200,2.36,33.46
+MIMIC-IV,"7. KCl Replacement -> KDIGO Hyperkalemia >=5.5 (24-72h, excl ESRD)",Rx=1,19633,1.85,19.81
+MIMIC-IV,"7. KCl Replacement -> KDIGO Hyperkalemia >=5.5 (24-72h, excl ESRD)",Rx=0,48886,1.32,36.14
+MIMIC-IV,"7. KCl Replacement -> KDIGO Hyperkalemia >=5.5 (24-72h, excl ESRD)",Admin=1,10923,1.36,23.14
+MIMIC-IV,"7. KCl Replacement -> KDIGO Hyperkalemia >=5.5 (24-72h, excl ESRD)",Admin=0,57596,1.49,33.04
+MIMIC-IV,"7. KCl Replacement -> KDIGO Hyperkalemia >=5.5 (24-72h, excl ESRD)",Rx1_Adm1,10025,1.42,21.94
+MIMIC-IV,"7. KCl Replacement -> KDIGO Hyperkalemia >=5.5 (24-72h, excl ESRD)",Rx1_Adm0,9608,2.3,17.59
+MIMIC-IV,"7. KCl Replacement -> KDIGO Hyperkalemia >=5.5 (24-72h, excl ESRD)",Rx0_Adm1,898,0.78,36.64
+MIMIC-IV,"7. KCl Replacement -> KDIGO Hyperkalemia >=5.5 (24-72h, excl ESRD)",Rx0_Adm0,47988,1.33,36.13
+NWICU,"7. KCl Replacement -> KDIGO Hyperkalemia >=5.5 (24-72h, excl ESRD)",Rx=1,7206,1.21,29.81
+NWICU,"7. KCl Replacement -> KDIGO Hyperkalemia >=5.5 (24-72h, excl ESRD)",Rx=0,28446,1.32,33.66
+NWICU,"7. KCl Replacement -> KDIGO Hyperkalemia >=5.5 (24-72h, excl ESRD)",Admin=1,7337,1.34,30.93
+NWICU,"7. KCl Replacement -> KDIGO Hyperkalemia >=5.5 (24-72h, excl ESRD)",Admin=0,28315,1.29,33.39
+NWICU,"7. KCl Replacement -> KDIGO Hyperkalemia >=5.5 (24-72h, excl ESRD)",Rx1_Adm1,6743,1.28,30.15
+NWICU,"7. KCl Replacement -> KDIGO Hyperkalemia >=5.5 (24-72h, excl ESRD)",Rx1_Adm0,463,0.22,24.84
+NWICU,"7. KCl Replacement -> KDIGO Hyperkalemia >=5.5 (24-72h, excl ESRD)",Rx0_Adm1,594,2.02,39.73
+NWICU,"7. KCl Replacement -> KDIGO Hyperkalemia >=5.5 (24-72h, excl ESRD)",Rx0_Adm0,27852,1.31,33.53

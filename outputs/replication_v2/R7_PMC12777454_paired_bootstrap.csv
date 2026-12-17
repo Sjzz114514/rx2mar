@@ -1,0 +1,16 @@
+contrast,estimate,ci_lo,ci_hi,n_boot_req,n_boot_valid,n_boot_failed
+Delta_SeqChangeRate_C_minus_A_pp,7.8053,5.6065,10.094,1000,1000,0
+Delta_SeqChangeRate_B_minus_A_pp,3.1221,1.1805,5.1435,1000,1000,0
+Delta_SeqChangeRate_C_minus_B_pp,4.6832,3.5053,5.9675,1000,1000,0
+Delta_AuthorAffinity_C_minus_A,-0.0029,-0.0056,-0.0003,1000,1000,0
+Delta_AuthorAffinity_B_minus_A,0.0019,0.0,0.0043,1000,1000,0
+Delta_AuthorAffinity_C_minus_B,-0.0048,-0.0071,-0.0029,1000,1000,0
+AuthorMAE_A_on_C_minus_A_internal,0.0858,0.0686,0.1023,1000,1000,0
+AuthorMAP3_A_on_C_minus_A_internal,-0.2276,-0.2561,-0.1993,1000,1000,0
+AuthorMAE_C_internal_minus_A_on_C,0.1016,0.0838,0.1194,1000,1000,0
+AuthorMAP3_C_internal_minus_A_on_C,0.0253,0.0056,0.0456,1000,1000,0
+StdRMSE_A_on_C_minus_A_internal,0.1736,0.1555,0.1922,1000,1000,0
+StdMAP3_A_on_C_minus_A_internal,-0.2948,-0.3242,-0.2662,1000,1000,0
+StrictInpatient_AuthorMAE_A_on_C_minus_A_internal,-0.0075,-0.0277,0.0156,1000,1000,0
+StrictInpatient_AuthorMAP3_A_on_C_minus_A_internal,-0.0596,-0.0957,-0.0249,1000,1000,0
+StrictInpatient_StdMAP3_A_on_C_minus_A_internal,-0.0794,-0.1262,-0.0361,1000,1000,0

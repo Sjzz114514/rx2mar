@@ -1,0 +1,3 @@
+population,n_hadm_A,n_hadm_B,n_hadm_C_24h,n_hadm_C_12h,net_cohort_expansion_C_over_A_n,net_cohort_expansion_C_over_A_pct,n_A_not_in_C,pct_A_not_in_C,n_C_not_in_A,pct_C_only_share_of_C,n_A_not_in_C12h,pct_A_not_in_C12h,n_common_ABC,common_lan_arm_flips_AC,common_index_shift_gt1h_AC,common_index_shift_gt6h_AC,common_index_shift_median_hr_AC,common_index_shift_iqr_lo_hr_AC,common_index_shift_iqr_hi_hr_AC,common_base_ecg_elig_flips_AC,common_qvc_outcome_flips_AC,common_index_shift_gt1h_BC
+High_eMAR_Strict_ge2017,10891,12479,12550,11653,1659,15.23,459,4.21,2118,16.88,624,5.73,10419,87,7108,4155,0.5,-3.78,3.0,91,25,31
+Cross_Boundary_Standalone,2268,2577,2620,2396,352,15.52,164,7.23,516,19.69,216,9.52,2072,7,1481,830,0.79,-0.82,4.04,69,21,30

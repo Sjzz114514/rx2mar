@@ -1,0 +1,26 @@
+{
+  "protocol_version": "1.2",
+  "search_date_utc": "2026-12-14",
+  "database": "NCBI PubMed Central (db=pmc) exhaustive full-text",
+  "exact_query_pmc": "(\"MIMIC-IV\" OR \"MIMIC IV\" OR \"MIMIC-4\" OR \"MIMIC 4\" OR \"MIMICIV\" OR \"NWICU\" OR \"Northwestern ICU\") AND (\"github.com\" OR \"github\" OR \"gitlab.com\" OR \"gitlab\" OR \"zenodo.org\" OR \"zenodo\" OR \"osf.io\" OR \"figshare\" OR \"bitbucket.org\" OR \"codeocean\")",
+  "total_unique_pmcids": 1142,
+  "pmcid_list_sha256": "cc37d679e60867932aafbcbc916bdf1bde6e7203c02c9bd7d83434a9cf9c2076",
+  "ledger_csv_sha256": "b7584d99230c065a6cce2b926d948f805e3aa1b40ff1ca54b1223925cb1e2f07",
+  "negative_control_code_avail_no_host_n": 147,
+  "negative_control_code_avail_missed_drug_repos": 0,
+  "negative_control_paywalled_pubmed_code_n": 12,
+  "negative_control_paywalled_pubmed_missed_drug_repos": 0,
+  "disposition_counts": {
+    "Stage1_Excl_No_Med_Terms_in_TitleAbstract": 516,
+    "Stage2_Excl_NOT_PRIMARY_MED_STUDY": 361,
+    "Stage2_Excl_NOT_M4_NW_INPATIENT": 89,
+    "NR-1a_infra_only_or_no_author_repo": 50,
+    "Stage1_Excl_Review_or_Protocol": 47,
+    "Stage2_Excl_NON_ORIGINAL": 40,
+    "Tier-A_candidate_for_replication": 18,
+    "NR-1c_model_or_stats_only_no_ehr_med_sql": 14,
+    "NR-3_already_uses_cleaned_emar": 3,
+    "NR-1b_dead_or_private_repo_404": 3,
+    "EXCL_PREPRINT_DUPLICATE_OF_PMC12075795": 1
+  }
+}

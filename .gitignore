@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.venv/
+venv/
+.env
+
+# Local credentials / paths
+configs/databases.json
+
+# Credentialed EHR patient-level data (PhysioNet DUA — NEVER commit)
+outputs/warehouse/
+outputs/warehouse_v2/
+outputs/literature_v2/
+outputs/replication_v2/cloned_repos/
+outputs/replication_v2/v24_repo_completeness_audit/
+outputs/tables_v2/archive_*/
+outputs/figures/
+outputs/figures_v2/
+outputs/figures_v4/
+*.parquet
+*.feather
+*.arrow
+*.db
+*.sqlite
+*.sqlite3
+*.duckdb
+*.pkl
+*.pickle
+*.pt
+*.pth
+*.7z
+*.zip
+*.tar
+*.tar.gz
+*.gz
+*.log
+*.xlsx

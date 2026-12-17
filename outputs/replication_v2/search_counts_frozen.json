@@ -1,0 +1,17 @@
+{
+  "counts": {
+    "Q_M4_RX": {
+      "count": 72,
+      "fetched": 72
+    },
+    "Q_M4_DRUG": {
+      "count": 646,
+      "fetched": 646
+    },
+    "Q_NW_ALL": {
+      "count": 4,
+      "fetched": 4
+    }
+  },
+  "unique_total": 655
+}

@@ -1,0 +1,31 @@
+pair,drug_key,paradigm,n_exposed,rd_pct,bias_rd_vs_rx2mar_pct,aor,bias_log_or_vs_rx2mar
+"1. IV MgSO4 -> Hypermagnesemia >=2.6 (24-72h, excl OBS)",magnesium_sulfate_iv,P1_rx_new_start,16053,6.97,0.96,3.557,0.269
+"1. IV MgSO4 -> Hypermagnesemia >=2.6 (24-72h, excl OBS)",magnesium_sulfate_iv,P2_rx_plus_icu,16100,6.98,0.96,3.563,0.2709
+"1. IV MgSO4 -> Hypermagnesemia >=2.6 (24-72h, excl OBS)",magnesium_sulfate_iv,P3_raw_emar_unclean,10925,6.27,0.26,2.814,0.0347
+"1. IV MgSO4 -> Hypermagnesemia >=2.6 (24-72h, excl OBS)",magnesium_sulfate_iv,P4_clean_emar_only,10365,5.86,-0.15,2.645,-0.027
+"1. IV MgSO4 -> Hypermagnesemia >=2.6 (24-72h, excl OBS)",magnesium_sulfate_iv,P5_rx2mar_reconciled,10792,6.01,0.0,2.718,0.0
+2. IV Methylpred -> Hyperglycemia >=200 (24-72h),methylprednisolone_iv,P1_rx_new_start,1187,9.68,4.75,3.522,0.4909
+2. IV Methylpred -> Hyperglycemia >=200 (24-72h),methylprednisolone_iv,P2_rx_plus_icu,1189,9.67,4.74,3.519,0.4901
+2. IV Methylpred -> Hyperglycemia >=200 (24-72h),methylprednisolone_iv,P3_raw_emar_unclean,1767,4.94,0.01,2.158,0.0011
+2. IV Methylpred -> Hyperglycemia >=200 (24-72h),methylprednisolone_iv,P4_clean_emar_only,1741,4.93,0.0,2.156,-0.0
+2. IV Methylpred -> Hyperglycemia >=200 (24-72h),methylprednisolone_iv,P5_rx2mar_reconciled,1741,4.93,0.0,2.156,-0.0
+3. Warfarin -> Supratherapeutic INR >=4.0 (24-120h),warfarin,P1_rx_new_start,3009,1.16,-0.19,3.577,-0.1117
+3. Warfarin -> Supratherapeutic INR >=4.0 (24-120h),warfarin,P2_rx_plus_icu,3029,1.14,-0.2,3.531,-0.1247
+3. Warfarin -> Supratherapeutic INR >=4.0 (24-120h),warfarin,P3_raw_emar_unclean,2761,1.38,0.03,4.11,0.0272
+3. Warfarin -> Supratherapeutic INR >=4.0 (24-120h),warfarin,P4_clean_emar_only,2728,1.35,0.0,4.0,0.0
+3. Warfarin -> Supratherapeutic INR >=4.0 (24-120h),warfarin,P5_rx2mar_reconciled,2728,1.35,0.0,4.0,0.0
+"4. Therapeutic IV Heparin -> aPTT >100s (24-96h, Low-Discordance Positive PD Control)",heparin_iv_therapeutic,P1_rx_new_start,4654,16.63,0.85,11.624,0.0775
+"4. Therapeutic IV Heparin -> aPTT >100s (24-96h, Low-Discordance Positive PD Control)",heparin_iv_therapeutic,P2_rx_plus_icu,4695,16.42,0.64,11.445,0.062
+"4. Therapeutic IV Heparin -> aPTT >100s (24-96h, Low-Discordance Positive PD Control)",heparin_iv_therapeutic,P3_raw_emar_unclean,4742,15.95,0.16,10.905,0.0136
+"4. Therapeutic IV Heparin -> aPTT >100s (24-96h, Low-Discordance Positive PD Control)",heparin_iv_therapeutic,P4_clean_emar_only,4698,15.94,0.16,10.838,0.0074
+"4. Therapeutic IV Heparin -> aPTT >100s (24-96h, Low-Discordance Positive PD Control)",heparin_iv_therapeutic,P5_rx2mar_reconciled,4761,15.78,0.0,10.758,0.0
+"6. Insulin -> Any Biochem Hypoglycemia <70 (24-72h, excl hyperK rescue)",insulin,P1_rx_new_start,23402,0.9,-0.31,1.331,-0.0829
+"6. Insulin -> Any Biochem Hypoglycemia <70 (24-72h, excl hyperK rescue)",insulin,P2_rx_plus_icu,23427,0.93,-0.29,1.342,-0.0744
+"6. Insulin -> Any Biochem Hypoglycemia <70 (24-72h, excl hyperK rescue)",insulin,P3_raw_emar_unclean,23452,0.65,-0.57,1.231,-0.1608
+"6. Insulin -> Any Biochem Hypoglycemia <70 (24-72h, excl hyperK rescue)",insulin,P4_clean_emar_only,16577,1.16,-0.06,1.422,-0.0163
+"6. Insulin -> Any Biochem Hypoglycemia <70 (24-72h, excl hyperK rescue)",insulin,P5_rx2mar_reconciled,16729,1.21,0.0,1.446,0.0
+"7. KCl Replacement -> KDIGO Hyperkalemia >=5.5 (24-72h, excl ESRD)",potassium_chloride_replacement,P1_rx_new_start,19617,0.78,0.16,1.637,0.1168
+"7. KCl Replacement -> KDIGO Hyperkalemia >=5.5 (24-72h, excl ESRD)",potassium_chloride_replacement,P2_rx_plus_icu,19640,0.77,0.16,1.634,0.1146
+"7. KCl Replacement -> KDIGO Hyperkalemia >=5.5 (24-72h, excl ESRD)",potassium_chloride_replacement,P3_raw_emar_unclean,13264,0.66,0.04,1.496,0.0264
+"7. KCl Replacement -> KDIGO Hyperkalemia >=5.5 (24-72h, excl ESRD)",potassium_chloride_replacement,P4_clean_emar_only,10569,0.55,-0.07,1.402,-0.0379
+"7. KCl Replacement -> KDIGO Hyperkalemia >=5.5 (24-72h, excl ESRD)",potassium_chloride_replacement,P5_rx2mar_reconciled,10923,0.62,0.0,1.457,-0.0

@@ -1,0 +1,5 @@
+cell,n_admissions,n_antixa_tested_2_24h,test_rate_pct,median_antixa_iu_ml,antixa_ge03_pct
+Rx1_Adm1,10756,234,2.18,0.5,74.8
+Rx1_Adm0,289,13,4.5,0.52,76.9
+Rx0_Adm1,576,4,0.69,0.85,100.0
+Rx0_Adm0,140773,62,0.04,0.39,64.5

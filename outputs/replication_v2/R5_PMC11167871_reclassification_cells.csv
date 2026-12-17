@@ -1,0 +1,9 @@
+population,pair,cell,n_stays,n_deathtime30,n_dod30,cohen_kappa
+High_eMAR_Strict_ge2017,A_vs_C,00,2930,478,615,0.974
+High_eMAR_Strict_ge2017,A_vs_C,01,8,2,3,0.974
+High_eMAR_Strict_ge2017,A_vs_C,10,17,6,7,0.974
+High_eMAR_Strict_ge2017,A_vs_C,11,562,102,125,0.974
+Cross_Boundary_Standalone,A_vs_C,00,621,83,116,0.9743
+Cross_Boundary_Standalone,A_vs_C,01,0,0,0,0.9743
+Cross_Boundary_Standalone,A_vs_C,10,7,3,3,0.9743
+Cross_Boundary_Standalone,A_vs_C,11,171,29,46,0.9743

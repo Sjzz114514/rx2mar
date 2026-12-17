@@ -1,0 +1,153 @@
+{
+  "event_txt_taxonomy": {
+    "mimic4": {
+      "given": [
+        "Administered",
+        "Applied",
+        "Started",
+        "Restarted",
+        "Confirmed",
+        "Administered Bolus from IV Drip",
+        "Flushed",
+        "In Progress",
+        "Delayed Administered",
+        "Partial Administered",
+        "Rate Change",
+        "Infusion"
+      ],
+      "explicit_not_given": [
+        "Not Given",
+        "Not Given per Sliding Scale",
+        "Hold Dose",
+        "Refused",
+        "Not Confirmed",
+        "Not Started",
+        "Not Applied",
+        "Delayed Not Given",
+        "Removed",
+        "Stopped",
+        "Stopped As Directed",
+        "Stopped - Unscheduled",
+        "Stopped in Other Location"
+      ]
+    },
+    "nwicu": {
+      "given": ["Confirmed", "Applied"],
+      "explicit_not_given": ["Not Given"]
+    }
+  },
+  "drugs": {
+    "insulin": {
+      "archetype": "prn_protocol",
+      "include_regex": "insulin|humalog|novolog|lantus|glargine|lispro|aspart|detemir|levemir|humulin|novolin",
+      "exclude_regex": "syringe|needle|pen needle|pump supply|glucagon",
+      "rx_route_include_regex": null,
+      "rx_route_exclude_regex": null
+    },
+    "potassium": {
+      "archetype": "prn_protocol",
+      "include_regex": "potassium chloride|potassium phosphate|\\bkcl\\b|k-dur|klor-con|micro-k",
+      "exclude_regex": "iodide|hydroxide|citrate|bicarbonate|permanganate|acetate|sodium polystyrene|kayexalate|patiromer|lokelma|zirconium|penicillin g potassium",
+      "rx_route_include_regex": null,
+      "rx_route_exclude_regex": "topical|ophth"
+    },
+    "furosemide": {
+      "archetype": "prn_protocol",
+      "include_regex": "furosemide|lasix",
+      "exclude_regex": null,
+      "rx_route_include_regex": null,
+      "rx_route_exclude_regex": null
+    },
+    "vancomycin_iv": {
+      "archetype": "anti_infective",
+      "include_regex": "vancomycin",
+      "exclude_regex": "oral|enema|ophth|capsule|solution.*po|lock|dwell",
+      "rx_route_include_regex": "\\biv\\b|ivpb|ivp|intravenous",
+      "rx_route_exclude_regex": "\\bpo\\b|oral|\\bng\\b|\\bog\\b|pr|rectal|ophth"
+    },
+    "piptazo": {
+      "archetype": "anti_infective",
+      "include_regex": "piperacillin|zosyn",
+      "exclude_regex": "lock|dwell",
+      "rx_route_include_regex": null,
+      "rx_route_exclude_regex": null
+    },
+    "cefepime": {
+      "archetype": "anti_infective",
+      "include_regex": "cefepime|maxipime",
+      "exclude_regex": null,
+      "rx_route_include_regex": null,
+      "rx_route_exclude_regex": null
+    },
+    "meropenem": {
+      "archetype": "anti_infective",
+      "include_regex": "meropenem|merrem",
+      "exclude_regex": null,
+      "rx_route_include_regex": null,
+      "rx_route_exclude_regex": null
+    },
+    "heparin_iv": {
+      "archetype": "anticoagulant",
+      "include_regex": "heparin",
+      "exclude_regex": "flush|lock|dwell|prophylaxis|enoxaparin|dalteparin|fondaparinux|lovenox|cath|dialysis|citrate|\\b10 unit|\\b100 unit.*syrg|1000 unit/500|2000 unit/1,000|\\b5000 unit|subq|subcut",
+      "rx_route_include_regex": "^iv$|iv drip|ivpb|intravenous",
+      "rx_route_exclude_regex": "sc|sq|subq|subcut|flush|lock|injection"
+    },
+    "heparin_subq": {
+      "archetype": "anticoagulant",
+      "include_regex": "heparin",
+      "exclude_regex": "flush|lock|dwell|enoxaparin|dalteparin|fondaparinux|lovenox|25000 unit|25,000 unit|1000 unit/500|2000 unit/1,000|impella|iabp|anti-xa|bolus from bag",
+      "rx_route_include_regex": "sc|sq|subq|subcut|injection",
+      "rx_route_exclude_regex": "\\biv\\b|intravenous"
+    },
+    "warfarin": {
+      "archetype": "anticoagulant",
+      "include_regex": "warfarin|coumadin",
+      "exclude_regex": null,
+      "rx_route_include_regex": null,
+      "rx_route_exclude_regex": null
+    },
+    "enoxaparin": {
+      "archetype": "anticoagulant",
+      "include_regex": "enoxaparin|lovenox",
+      "exclude_regex": null,
+      "rx_route_include_regex": null,
+      "rx_route_exclude_regex": null
+    },
+    "norepinephrine": {
+      "archetype": "vasopressor",
+      "include_regex": "norepinephrine|levophed",
+      "exclude_regex": null,
+      "rx_route_include_regex": null,
+      "rx_route_exclude_regex": null
+    },
+    "digoxin": {
+      "archetype": "tdm_validation",
+      "include_regex": "digoxin|lanoxin",
+      "exclude_regex": "immune fab|digibind|digifab",
+      "rx_route_include_regex": null,
+      "rx_route_exclude_regex": null
+    },
+    "phenytoin": {
+      "archetype": "tdm_validation",
+      "include_regex": "phenytoin|fosphenytoin|dilantin|cerebyx",
+      "exclude_regex": null,
+      "rx_route_include_regex": null,
+      "rx_route_exclude_regex": null
+    },
+    "tacrolimus": {
+      "archetype": "tdm_validation",
+      "include_regex": "tacrolimus|prograf|envarsus",
+      "exclude_regex": "oint|topical|cream|ophth",
+      "rx_route_include_regex": null,
+      "rx_route_exclude_regex": "tp|topical|ophth"
+    },
+    "valproate": {
+      "archetype": "tdm_validation",
+      "include_regex": "valpro|divalproex|depakote|depacon",
+      "exclude_regex": null,
+      "rx_route_include_regex": null,
+      "rx_route_exclude_regex": null
+    }
+  }
+}

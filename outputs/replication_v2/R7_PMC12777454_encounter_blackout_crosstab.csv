@@ -1,0 +1,6 @@
+encounter_bucket,n_visits,n_patients,zero_rx_rows_n,zero_rx_rows_pct,author_exact_rx_ap_pct,std_rx_ap_pct,B_clean_emar_ap_pct,C_rx2mar_ap_pct
+EU_plus_DIRECT_OBSERVATION,761,617,738,97.0,2.5,2.9,55.2,60.8
+OBSERVATION_ADMIT,93,86,0,0.0,91.4,96.8,83.9,90.3
+Strict_NonObservation_Inpatient,235,221,2,0.9,90.6,96.6,72.3,80.0
+All_Excl_EU_Direct_Obs,328,284,2,0.6,90.9,96.6,75.6,82.9
+ALL_High_eMAR_Strict,1089,708,740,68.0,29.1,31.1,61.3,67.5

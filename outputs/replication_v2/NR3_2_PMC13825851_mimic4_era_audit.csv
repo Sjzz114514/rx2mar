@@ -1,0 +1,14 @@
+anchor_year_group,era_bucket,n_adult_first_icu,n_rx_ppi_fam,n_emar_ppi_fam,n_icu_pump_ppi_fam,n_author_union,n_icu_only_no_emar,n_rx_pos_author_missed,author_kept_by_anchor_rule,pct_author_union_icu_only,pct_rx_missed_by_author
+2008 - 2010,Cross_Boundary,1060,634,463,363,557,94,81,False,16.9,12.8
+2008 - 2010,High_eMAR_Strict_ge2017,1767,1070,981,284,994,13,80,False,1.3,7.5
+2008 - 2010,Pre_eMAR_le2013,12981,9077,0,6106,6106,6106,2994,False,100.0,33.0
+2008 - 2010,Transition_2014_2016,1995,1233,117,787,824,707,411,False,85.8,33.3
+2011 - 2013,Cross_Boundary,797,461,344,245,410,66,53,True,16.1,11.5
+2011 - 2013,High_eMAR_Strict_ge2017,1325,791,726,207,734,8,65,True,1.1,8.2
+2011 - 2013,Pre_eMAR_le2013,9499,6095,7,4407,4409,4402,1707,True,99.8,28.0
+2011 - 2013,Transition_2014_2016,1863,1142,102,766,797,695,349,True,87.2,30.6
+2014 - 2016,Cross_Boundary,1392,844,621,500,759,138,94,True,18.2,11.1
+2014 - 2016,High_eMAR_Strict_ge2017,1424,882,829,280,836,7,52,True,0.8,5.9
+2014 - 2016,Transition_2014_2016,10365,6223,2246,4550,5134,2888,1126,True,56.3,18.1
+2017 - 2019,High_eMAR_Strict_ge2017,12182,6846,6346,3084,6467,121,443,True,1.9,6.5
+2020 - 2022,High_eMAR_Strict_ge2017,8716,5855,5483,976,5512,29,372,True,0.5,6.4

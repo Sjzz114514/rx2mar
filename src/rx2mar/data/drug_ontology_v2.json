@@ -1,0 +1,170 @@
+{
+  "version": "2.1.2",
+  "event_txt_taxonomy": {
+    "mimic4": {
+      "given_bolus_or_start": [
+        "Administered",
+        "Applied",
+        "Started",
+        "Restarted",
+        "Confirmed",
+        "Administered Bolus from IV Drip",
+        "Delayed Administered",
+        "Delayed Started",
+        "Administered in Other Location",
+        "Partial Administered",
+        "Started in Other Location",
+        "Confirmed in Other Location",
+        "Delayed Confirmed"
+      ],
+      "infusion_continuation": [
+        "Infusion Complete",
+        "New Bag",
+        "Rate Change",
+        "In Progress",
+        "Infusion"
+      ],
+      "explicit_not_given": [
+        "Not Given",
+        "Not Given per Sliding Scale",
+        "Not Started per Sliding Scale",
+        "Hold Dose",
+        "Refused",
+        "Not Confirmed",
+        "Not Started",
+        "Not Applied",
+        "Delayed Not Given",
+        "Delayed Not Applied",
+        "Not Given - Other"
+      ],
+      "infusion_stopped_or_paused": [
+        "Stopped",
+        "Stopped As Directed",
+        "Stopped - Unscheduled",
+        "Stopped in Other Location",
+        "Delayed Stopped",
+        "Paused"
+      ],
+      "flush_or_non_admin_noise": [
+        "Flushed",
+        "Not Flushed",
+        "Assessed",
+        "Removed",
+        "Documented in O.R. Holding"
+      ]
+    },
+    "nwicu": {
+      "given_confirmed": ["Confirmed"],
+      "given_applied": ["Applied"],
+      "given_bolus_or_start": ["Applied"],
+      "given_sensitivity_incl_confirmed": ["Applied", "Confirmed"],
+      "explicit_not_given": ["Not Given"]
+    }
+  },
+  "carrier_or_non_drug_exclude_regex": "(?:\\bflush\\b|\\block\\b|\\bdwell\\b|\\bnacl\\b|sodium chloride|normal saline|0\\.9%\\s*ns|0\\.45%\\s*ns|dextrose\\s*5%|\\bd5w\\b|lactated ringer|sterile water|blank bag|syringe|needle|swab|dressing|gauze|catheter|pacu|piggyback|crystalloid)",
+  "showcase_drugs": {
+    "magnesium_sulfate_iv": {
+      "role": "ordered_not_given_benchmark",
+      "include_regex": "magnesium\\s+sulfate|\\bmgso4\\b",
+      "exclude_regex": "oral|oxide|citrate|hydroxide|milk of magnesia|enema|topical|epsom",
+      "required_route": "iv",
+      "allowed_routes_regex": "^iv$|\\biv\\b|ivpb|ivp|iv\\s*drip|intravenous|piggyback"
+    },
+    "methylprednisolone_iv": {
+      "role": "poe_dropped_benchmark",
+      "include_regex": "methylprednisolone|solu-?medrol",
+      "exclude_regex": "acetate|depo-?medrol|oral|tablet|medrol\\s+dosepak|topical|cream|oint",
+      "required_route": "iv",
+      "allowed_routes_regex": "^iv$|\\biv\\b|ivpb|ivp|iv\\s*drip|intravenous|piggyback"
+    },
+    "warfarin": {
+      "role": "slow_pd_titration_feedback",
+      "include_regex": "warfarin|coumadin|jantoven",
+      "exclude_regex": null,
+      "required_route": "enteral",
+      "allowed_routes_regex": "\\bpo\\b|oral|\\bng\\b|\\bog\\b|peg|gtube|jtube|tube|enteral"
+    },
+    "heparin_iv_therapeutic": {
+      "role": "positive_pd_low_discordance_control",
+      "include_regex": "\\bheparin\\b",
+      "exclude_regex": "flush|lock|dwell|prophylaxis|enoxaparin|dalteparin|fondaparinux|lovenox|cath|dialysis|citrate|impella|iabp|ecmo|circuit|crrt|\\b10\\s*unit|\\b100\\s*unit.*syr|1000\\s*unit/500|2000\\s*unit/1,?000|\\b5,?000\\s*units?\\s*/\\s*(?:0\\.5\\s*)?ml|subq|subcut",
+      "required_route": "iv",
+      "allowed_routes_regex": "^iv$|\\biv\\b|iv\\s*drip|ivpb|intravenous|infusion"
+    },
+    "heparin_subq_prophylactic": {
+      "role": "route_isolation_companion",
+      "include_regex": "\\bheparin\\b",
+      "exclude_regex": "flush|lock|dwell|crrt|priming|dialys|enoxaparin|dalteparin|fondaparinux|lovenox|25,?000\\s*unit|1000\\s*unit/500|2000\\s*unit/1,?000|impella|iabp|ecmo|bolus from bag",
+      "required_route": "sc",
+      "allowed_routes_regex": "\\bsc\\b|\\bsq\\b|subq|subcut|injection"
+    },
+    "vancomycin_iv": {
+      "role": "active_comparator_anchor",
+      "include_regex": "\\bvancomycin\\b",
+      "exclude_regex": "oral|enema|ophth|capsule|solution.*po|lock|dwell|intravitreal|\\bip\\b|pharmacy\\s+to\\s+dose",
+      "required_route": "iv",
+      "allowed_routes_regex": "^iv$|\\biv\\b|ivpb|ivp|iv\\s*drip|intravenous"
+    },
+    "piperacillin_tazobactam": {
+      "role": "active_comparator_exposed",
+      "include_regex": "piperacillin.*tazo|pip-?tazo|zosyn",
+      "exclude_regex": "lock|dwell",
+      "required_route": "any_systemic",
+      "allowed_routes_regex": null
+    },
+    "cefepime": {
+      "role": "active_comparator_primary_control",
+      "include_regex": "\\bcefepime\\b|maxipime",
+      "exclude_regex": "lock|dwell",
+      "required_route": "any_systemic",
+      "allowed_routes_regex": null
+    },
+    "meropenem": {
+      "role": "active_comparator_secondary_control",
+      "include_regex": "\\bmeropenem\\b|merrem",
+      "exclude_regex": "lock|dwell",
+      "required_route": "any_systemic",
+      "allowed_routes_regex": null
+    },
+    "insulin": {
+      "role": "sliding_scale_reverse_feedback",
+      "include_regex": "\\binsulin\\b|humalog|novolog|lantus|glargine|lispro|\\baspart\\b(?!ame)|detemir|levemir|humulin|novolin|degludec|tresiba|toujeo|basaglar",
+      "exclude_regex": "^(?!.*\\bu-?500\\b).*\\bsyringe\\b|u-?100.*syringe|\\bneedle\\b|pen\\s+needle|pump\\s+supply|\\binsulin\\s+pump\\b|glucagon|aspartame|cholestyramine|psyllium",
+      "required_route": "any_systemic",
+      "allowed_routes_regex": null
+    },
+    "potassium_chloride_replacement": {
+      "role": "background_fluid_confounding_and_icu_blindspot",
+      "include_regex": "potassium\\s+chloride|\\bkcl\\b|k-?dur|klor-?con|micro-?k|k-?tab",
+      "exclude_regex": "crrt|iodide|hydroxide|citrate|bicarbonate|permanganate|acetate|polystyrene|kayexalate|patiromer|lokelma|zirconium|penicillin|w/\\s*kcl|with\\s+kcl|0\\.45\\s*%\\s*nacl|nacl\\s*0\\.45\\s*%|0\\.2\\d?\\s*%\\s*nacl|nacl\\s*0\\.2\\d?\\s*%|^(?!.*(?:20|40)\\s*meq\\s*/\\s*(?:50|100|250|500)\\s*ml).*(?:dextrose\\s*5\\s*%|\\bd5\\b|\\bd5w\\b)|lact(?:ated)?\\s*ring|1,?000\\s*ml|(?:10|20|30|40)\\s*meq\\s*/\\s*l\\b|maintenance\\s+(?:iv|fluid|infusion|solution)",
+      "required_route": "any_systemic",
+      "allowed_routes_regex": null
+    }
+  },
+  "supplementary_icu_probes": {
+    "furosemide_iv": {
+      "include_regex": "\\bfurosemide\\b|\\blasix\\b",
+      "exclude_regex": "oral|tablet",
+      "required_route": "iv",
+      "allowed_routes_regex": "^iv$|\\biv\\b|ivpb|ivp|iv\\s*drip|intravenous"
+    },
+    "metoprolol": {
+      "include_regex": "\\bmetoprolol\\b|lopressor|toprol",
+      "exclude_regex": null,
+      "required_route": "any_systemic",
+      "allowed_routes_regex": null
+    },
+    "norepinephrine": {
+      "include_regex": "\\bnorepinephrine\\b|levophed",
+      "exclude_regex": null,
+      "required_route": "iv",
+      "allowed_routes_regex": "^iv$|\\biv\\b|iv\\s*drip|intravenous"
+    },
+    "phenylephrine": {
+      "include_regex": "\\bphenylephrine\\b|neosynephrine",
+      "exclude_regex": "ophth|eye|nasal|spray|topical|cream|suppos|hemorrhoid|oral|tablet|cold|sinus",
+      "required_route": "iv",
+      "allowed_routes_regex": "^iv$|\\biv\\b|iv\\s*drip|ivp|intravenous"
+    }
+  }
+}

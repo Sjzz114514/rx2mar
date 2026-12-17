@@ -1,0 +1,11 @@
+tool,venue,commit_sha,default_med_source,reads_emar_in_med_concepts,filters_emar_event_txt,active_order_intervals,route_isolation_and_carrier_guard,qba_for_order_only_ehrs
+MIT-LCP/mimic-code,Sci Data / JAMIA,e3e0310d9ad49dfba7947f630a55e4c7fdfa68f2,prescriptions (abx/acei/nsaid) + inputevents (vasopressors),No (loader only),No,No,Partial,No
+OHDSI/MIMIC (OMOP CDM),JAMIA / OHDSI,d209ed37bcc533a69923dfd413fb15d53a6dad58,prescriptions + pharmacy (explicit Rx provenance),No,No,Yes (era),Partial,No
+eth-mds/ricu,GigaScience,c0efac720dbe72caaf63b361b6978a24383835bf,prescriptions + inputevents (concept-dict.json),No (registered only),No,No,Partial,No
+rvandewater/YAIB-cohorts,ICLR 2024,74ac699f5d4117613f9c48bdc4e0852099c42e19,inputevents (ricu-extensions concept-dict),No,No,No,ICU infusions only,No
+sunlabuiuc/PyHealth,KDD / Nature eco.,a313d7054eb6d7c3102ea3ba0d3413efd1734a0d,prescriptions + inputevents (default mimic4),Optional sub-config only,No,No,No,No
+MIMIC-IV-Data-Pipeline,ACM CHIL,338e17981ec1579f0f8c7dc5501752dbf851a1da,prescriptions + inputevents,No,No,No,No,No
+CLIF-MIMIC,ICM / Multi-ICU,afc89f0f548b31401bc2cdaf7073094c93b29aa2,inputevents (longitudinal ICU continuous admin),No (ICU focus),N/A (ICU only),ICU episodes,ICU infusions,No
+MIMIC_IV_MEDS,NeurIPS/MLHC eco.,e86c2ba05a0f3901a8d37131d09ab7ab0bc1d52f,Raw event stream (incl. uncleaned Not Given),Raw uncleaned stream,No (left to user),No,No,No
+rvandewater/NWICU_MEDS,MEDS / PhysioNet NWICU,2adba203536ec6d3bf6a085d96de6bb011896216,Raw NWICU emar (all event_txt incl. Confirmed) + prescriptions,Raw uncleaned stream (messy.yaml L159-170),No (inherits MIMIC docs; emits unexecuted Confirmed entries),No,No (no <=dischtime/deathtime cap),No
+rx2mar v2.1.2 (Ours),Proposed Plugin,v2.1.2,6-table lifecycle (POE/Pharm/Rx/eMAR/ICU/Pyxis),Yes (operational A*),Yes (validated taxonomy),"Yes (new vs active, excl inverted)",Yes (5-layer L1-L5 + Dual-Track),Yes (4 QBA + tipping-point)
