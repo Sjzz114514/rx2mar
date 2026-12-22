@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import sys
 import time
+from decimal import Decimal
 from pathlib import Path
 import numpy as np
 import pandas as pd
@@ -32,6 +33,43 @@ from rx2mar.outcomes import pd_triangulation_ancova
 WH = ROOT / "outputs" / "warehouse_v2"
 OUT = ROOT / "outputs" / "tables_v2"
 OUT.mkdir(parents=True, exist_ok=True)
+
+
+def decimal_diff_ge(b: pd.Series, p: pd.Series, thresh: str) -> pd.Series:
+    """Precision-safe (p - b) >= thresh using exact Decimal arithmetic."""
+    t = Decimal(thresh)
+    return pd.Series(
+        [(Decimal(str(float(pv))) - Decimal(str(float(bv)))) >= t for bv, pv in zip(b.to_numpy(), p.to_numpy())],
+        index=b.index,
+    )
+
+
+def decimal_diff_le(b: pd.Series, p: pd.Series, thresh: str) -> pd.Series:
+    """Precision-safe (p - b) <= thresh using exact Decimal arithmetic."""
+    t = Decimal(thresh)
+    return pd.Series(
+        [(Decimal(str(float(pv))) - Decimal(str(float(bv)))) <= t for bv, pv in zip(b.to_numpy(), p.to_numpy())],
+        index=b.index,
+    )
+
+
+def decimal_ratio_ge(b: pd.Series, p: pd.Series, thresh: str) -> pd.Series:
+    """Precision-safe (p / b) >= thresh via exact p >= b * thresh Decimal arithmetic."""
+    t = Decimal(thresh)
+    return pd.Series(
+        [Decimal(str(float(pv))) >= (Decimal(str(float(bv))) * t) for bv, pv in zip(b.to_numpy(), p.to_numpy())],
+        index=b.index,
+    )
+
+
+def pick_whole_lab_row(df: pd.DataFrame, sort_cols: list[str], keep: str) -> pd.DataFrame:
+    """Select one complete laboratory row per hadm_id deterministically (no cross-row column stitching)."""
+    work = df.dropna(subset=["valuenum"]).copy()
+    if not len(work):
+        return work.set_index("hadm_id")
+    work = work.sort_values(sort_cols + ["valuenum"], kind="mergesort")
+    work = work.drop_duplicates(subset=["hadm_id"], keep=keep)
+    return work.set_index("hadm_id")
 
 
 def run_pd_probe(
@@ -104,7 +142,8 @@ def run_pd_probe(
             np.minimum(m["t0"], m["first_admin_24h"]),
             m["t0"],
         )
-        b_df = m[(m["rel"] >= base_lo) & (m["hrs"] < t_base_cap)].sort_values("hrs").groupby("hadm_id").last()
+        b_sub = m[(m["rel"] >= base_lo) & (m["hrs"] < t_base_cap)]
+        b_df = pick_whole_lab_row(b_sub, ["hrs"], keep="last")
         b_cols = ["valuenum"] + (["ref_range_lower", "ref_range_upper"] if match_nwicu_ref else [])
         b_df = b_df[b_cols].rename(columns={"valuenum": "bval", "ref_range_lower": "b_rlo", "ref_range_upper": "b_rhi"})
 
@@ -116,9 +155,9 @@ def run_pd_probe(
 
         if pick_mode == "nearest_target":
             p_sub_cens["dist"] = (p_sub_cens["rel"] - target_hr).abs()
-            p_df = p_sub_cens.sort_values("dist").groupby("hadm_id").first()
+            p_df = pick_whole_lab_row(p_sub_cens, ["dist", "rel"], keep="first")
         else:
-            p_df = p_sub_cens.sort_values("rel").groupby("hadm_id").first()
+            p_df = pick_whole_lab_row(p_sub_cens, ["rel"], keep="first")
 
         p_cols = ["valuenum", "rel"] + (["ref_range_lower", "ref_range_upper"] if match_nwicu_ref else [])
         p_df = p_df[p_cols].rename(columns={"valuenum": "pval", "rel": "elapsed_hr", "ref_range_lower": "p_rlo", "ref_range_upper": "p_rhi"})
@@ -195,31 +234,31 @@ def main() -> None:
     # 1. IV MgSO4 (excl OBS in MIMIC-IV) -> [2, 8h] ΔMg (base < 2.0)
     all_rows += run_pd_probe(
         m4_hi, m4_ev, m4_lb, "magnesium_sulfate_iv", "mg", -6.0, 2.0, 8.0,
-        lambda b: b < 2.0, lambda b, p: (p - b) >= 0.3, 0.15,
+        lambda b: b < 2.0, lambda b, p: decimal_diff_ge(b, p, "0.3"), 0.15,
         "MIMIC-IV", "IV MgSO4 (excl OBS) -> 2-8h ΔMg",
         extra_coh_filter=lambda d: d["is_obs_service"] == 0,
     )
     all_rows += run_pd_probe(
         nw, nw_ev, nw_lb, "magnesium_sulfate_iv", "mg", -6.0, 2.0, 8.0,
-        lambda b: b < 2.0, lambda b, p: (p - b) >= 0.3, 0.15,
+        lambda b: b < 2.0, lambda b, p: decimal_diff_ge(b, p, "0.3"), 0.15,
         "NWICU", "IV MgSO4 -> 2-8h ΔMg",
     )
 
     # 2. IV Methylprednisolone -> [4, 12h] ΔGlu (base < 180; + sensitivity excl concurrent insulin & other steroids!)
     all_rows += run_pd_probe(
         m4_hi, m4_ev, m4_lb, "methylprednisolone_iv", "glu", -6.0, 4.0, 12.0,
-        lambda b: b < 180.0, lambda b, p: (p - b) >= 40.0, 15.0,
+        lambda b: b < 180.0, lambda b, p: decimal_diff_ge(b, p, "40"), 15.0,
         "MIMIC-IV", "IV Methylpred -> 4-12h ΔGlu (all)",
     )
     all_rows += run_pd_probe(
         m4_hi, m4_ev, m4_lb, "methylprednisolone_iv", "glu", -6.0, 4.0, 12.0,
-        lambda b: b < 180.0, lambda b, p: (p - b) >= 40.0, 15.0,
+        lambda b: b < 180.0, lambda b, p: decimal_diff_ge(b, p, "40"), 15.0,
         "MIMIC-IV", "IV Methylpred -> 4-12h ΔGlu (steroid/insulin-free sens)",
         extra_coh_filter=lambda d: (d["insulin_admin24"] == 0) & (d["other_steroid_72h"] == 0),
     )
     all_rows += run_pd_probe(
         nw, nw_ev, nw_lb, "methylprednisolone_iv", "glu", -6.0, 4.0, 12.0,
-        lambda b: b < 180.0, lambda b, p: (p - b) >= 40.0, 15.0,
+        lambda b: b < 180.0, lambda b, p: decimal_diff_ge(b, p, "40"), 15.0,
         "NWICU", "IV Methylpred -> 4-12h ΔGlu",
     )
 
@@ -232,7 +271,7 @@ def main() -> None:
     ]:
         all_rows += run_pd_probe(
             m4_hi, m4_ev, m4_lb, "warfarin", "inr", -24.0, 24.0, 96.0,
-            fn, lambda b, p: (p - b) >= 0.3, 0.25,
+            fn, lambda b, p: decimal_diff_ge(b, p, "0.3"), 0.25,
             "MIMIC-IV", lbl,
             extra_coh_filter=lambda d: d["vitk_given_120h"] == 0,
             pick_mode="nearest_target", target_hr=72.0,
@@ -240,7 +279,7 @@ def main() -> None:
     # NWICU Warfarin directional corroboration: matched reference-interval log(PT_post / PT_base)!
     all_rows += run_pd_probe(
         nw, nw_ev, nw_lb, "warfarin", "pt", -24.0, 24.0, 96.0,
-        lambda b: b > 0, lambda b, p: (p / b) >= 1.2, 0.15,
+        lambda b: b > 0, lambda b, p: decimal_ratio_ge(b, p, "1.2"), 0.15,
         "NWICU", "Warfarin -> 24-96h log(PT_post/PT_base) [matched ref interval]",
         extra_coh_filter=lambda d: d["vitk_given_120h"] == 0,
         pick_mode="nearest_target", target_hr=72.0, log_ratio=True, match_nwicu_ref=True,
@@ -249,23 +288,23 @@ def main() -> None:
     # 4. Therapeutic IV Heparin -> [2, 12h] ΔaPTT (base <= 45s) + SC Prophylactic Heparin Negative Control + Heparin Anti-Xa!
     all_rows += run_pd_probe(
         m4_hi, m4_ev, m4_lb, "heparin_iv_therapeutic", "aptt", -6.0, 2.0, 12.0,
-        lambda b: b <= 45.0, lambda b, p: (p - b) >= 15.0, 10.0,
+        lambda b: b <= 45.0, lambda b, p: decimal_diff_ge(b, p, "15"), 10.0,
         "MIMIC-IV", "Therapeutic IV Heparin -> 2-12h ΔaPTT",
     )
     all_rows += run_pd_probe(
         nw, nw_ev, nw_lb, "heparin_iv_therapeutic", "aptt", -6.0, 2.0, 12.0,
-        lambda b: b <= 45.0, lambda b, p: (p - b) >= 15.0, 10.0,
+        lambda b: b <= 45.0, lambda b, p: decimal_diff_ge(b, p, "15"), 10.0,
         "NWICU", "Therapeutic IV Heparin -> 2-12h ΔaPTT",
     )
     all_rows += run_pd_probe(
         m4_hi, m4_ev, m4_lb, "heparin_subq_prophylactic", "aptt", -6.0, 2.0, 12.0,
-        lambda b: b <= 45.0, lambda b, p: (p - b) >= 15.0, 10.0,
+        lambda b: b <= 45.0, lambda b, p: decimal_diff_ge(b, p, "15"), 10.0,
         "MIMIC-IV", "SC Prophylactic Heparin (neg ctrl) -> 2-12h ΔaPTT",
         extra_coh_filter=lambda d: d["heparin_iv_therapeutic_admin24"] == 0,
     )
     all_rows += run_pd_probe(
         nw, nw_ev, nw_lb, "heparin_subq_prophylactic", "aptt", -6.0, 2.0, 12.0,
-        lambda b: b <= 45.0, lambda b, p: (p - b) >= 15.0, 10.0,
+        lambda b: b <= 45.0, lambda b, p: decimal_diff_ge(b, p, "15"), 10.0,
         "NWICU", "SC Prophylactic Heparin (neg ctrl) -> 2-12h ΔaPTT",
         extra_coh_filter=lambda d: d["heparin_iv_therapeutic_admin24"] == 0,
     )
@@ -273,7 +312,7 @@ def main() -> None:
     # 5. Mechanistic Feedback 2: Insulin -> [1, 6h] ΔGlu (overall + 4 Baseline-Glucose Strata mirroring Warfarin INR!)
     all_rows += run_pd_probe(
         m4_hi, m4_ev, m4_lb, "insulin", "glu", -6.0, 1.0, 6.0,
-        lambda b: b >= 140.0, lambda b, p: (p - b) <= -30.0, 15.0,
+        lambda b: b >= 140.0, lambda b, p: decimal_diff_le(b, p, "-30"), 15.0,
         "MIMIC-IV", "Insulin (counter-example: sliding-scale feedback) -> 1-6h ΔGlu",
     )
     for ilbl, ifn in [
@@ -284,19 +323,19 @@ def main() -> None:
     ]:
         all_rows += run_pd_probe(
             m4_hi, m4_ev, m4_lb, "insulin", "glu", -6.0, 1.0, 6.0,
-            ifn, lambda b, p: (p - b) <= -30.0, 15.0,
+            ifn, lambda b, p: decimal_diff_le(b, p, "-30"), 15.0,
             "MIMIC-IV", ilbl,
         )
 
     # 6. Mechanistic Counter-Example 2: KCl Replacement -> [2, 8h] ΔK (all vs excluding KCl maintenance IV fluids!)
     all_rows += run_pd_probe(
         m4_hi, m4_ev, m4_lb, "potassium_chloride_replacement", "k", -6.0, 2.0, 8.0,
-        lambda b: b < 3.5, lambda b, p: (p - b) >= 0.3, 0.15,
+        lambda b: b < 3.5, lambda b, p: decimal_diff_ge(b, p, "0.3"), 0.15,
         "MIMIC-IV", "KCl Replacement (all, w/ maint fluid confounding) -> 2-8h ΔK",
     )
     all_rows += run_pd_probe(
         m4_hi, m4_ev, m4_lb, "potassium_chloride_replacement", "k", -6.0, 2.0, 8.0,
-        lambda b: b < 3.5, lambda b, p: (p - b) >= 0.3, 0.15,
+        lambda b: b < 3.5, lambda b, p: decimal_diff_ge(b, p, "0.3"), 0.15,
         "MIMIC-IV", "KCl Replacement (excl KCl maint IV fluids) -> 2-8h ΔK",
         extra_coh_filter=lambda d: d["kcl_maint_iv_72h"] == 0,
     )
@@ -350,20 +389,31 @@ def main() -> None:
     df_ax = pd.DataFrame(ax_rows)
     df_ax.to_csv(OUT / "table_p3a_heparin_antixa_4cell.csv", index=False)
 
-    # Also compute insulin sliding-scale hold rate across baseline glucose strata (for Fig 2B!)
+    # Also compute insulin sliding-scale hold rate across baseline glucose strata (for Fig 3C!)
     ins_ev = m4_ev[m4_ev["drug_key"] == "insulin"].copy()
+    ex_ev_i = ins_ev["hadm_id"].map(ex_m4)
+    ins_ev["emar_sched_hr"] = ins_ev["emar_sched_hr"].where(ins_ev["emar_sched_hr"] <= ex_ev_i + 1e-9, np.nan)
     ins_ev["t0"] = np.where(ins_ev["admin24"] == 1, ins_ev["first_admin_24h"], ins_ev["emar_sched_hr"].where(ins_ev["emar_sched_hr"].notna(), ins_ev["rx_start_hr"]))
-    ins_g = m4_lb[m4_lb["lab_type"] == "glu"].merge(ins_ev[["hadm_id", "rx_act24", "admin24", "t0"]].dropna(subset=["t0"]), on="hadm_id")
-    ins_pre = ins_g[(ins_g["hrs"] >= ins_g["t0"] - 6.0) & (ins_g["hrs"] < ins_g["t0"])].sort_values("hrs").groupby("hadm_id").last()
+    ins_lb = m4_lb[m4_lb["lab_type"] == "glu"].copy()
+    ins_lb = ins_lb[ins_lb["hrs"] <= (ins_lb["hadm_id"].map(ex_m4) + 1e-9)]
+    ins_g = ins_lb.merge(ins_ev[["hadm_id", "rx_act24", "admin24", "t0"]].dropna(subset=["t0"]), on="hadm_id")
+    ins_pre = pick_whole_lab_row(ins_g[(ins_g["hrs"] >= ins_g["t0"] - 6.0) & (ins_g["hrs"] < ins_g["t0"])], ["hrs"], keep="last")
     ins_pre = ins_pre.join(m4_hi.set_index("hadm_id")[["insulin_emar_ss24"]], how="inner")
     ins_fb_rows = []
     for lbl, lo, hi in [("<=140", -1e9, 140.0), ("141-180", 140.0, 180.0), ("181-250", 180.0, 250.0), (">250", 250.0, 1e9)]:
         sub_i = ins_pre[(ins_pre["valuenum"] > lo) & (ins_pre["valuenum"] <= hi) & (ins_pre["rx_act24"] == 1)]
+        n_act = len(sub_i)
+        n_ng = int((sub_i["admin24"] == 0).sum())
+        n_ng_ss = int(((sub_i["admin24"] == 0) & (sub_i["insulin_emar_ss24"] == 1)).sum())
         ins_fb_rows.append({
             "base_glu_stratum": lbl,
-            "n_rx_active": len(sub_i),
-            "pct_not_given_r1": round(100.0 * (sub_i["admin24"] == 0).mean(), 1) if len(sub_i) else np.nan,
-            "pct_explicit_sliding_scale_ng": round(100.0 * (sub_i["insulin_emar_ss24"] == 1).mean(), 1) if len(sub_i) else np.nan,
+            "n_rx_active": n_act,
+            "n_not_given": n_ng,
+            "n_not_given_explicit_sliding_scale": n_ng_ss,
+            "pct_not_given_r1": round(100.0 * n_ng / n_act, 1) if n_act else np.nan,
+            "pct_not_given_ss_of_active": round(100.0 * n_ng_ss / n_act, 1) if n_act else np.nan,
+            "pct_not_given_ss_of_not_given": round(100.0 * n_ng_ss / n_ng, 1) if n_ng else np.nan,
+            "pct_any_ss_flag_marginal_all_active": round(100.0 * (sub_i["insulin_emar_ss24"] == 1).mean(), 1) if n_act else np.nan,
         })
     pd.DataFrame(ins_fb_rows).to_csv(OUT / "table_p3a_insulin_feedback_strata.csv", index=False)
 

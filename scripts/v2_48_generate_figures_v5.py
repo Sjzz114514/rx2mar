@@ -226,8 +226,8 @@ def make_fig1() -> None:
 
     # Right: Three-Tier Ascertainment Ladder (zero R9 jargon, concise)
     tiers = [
-        (20.4, 8.7, "Tier 1 · Execution & Route", "Full", "708-drug atlas; dual-DB audit\nRx+/Admin+, Rx+/Admin−, Rx−/Admin+", "#EBF5FB", C_BLUE, "-"),
-        (11.1, 7.8, "Tier 2 · Timing & Sequence", "Full", "Carried-in vs new-start active Rx\nFirst verified time & sequence", "#E8F8F5", C_TEAL, "-"),
+        (20.4, 8.7, "Tier 1 · Execution & Route", "Reconciled", "708-drug atlas; dual-DB audit\nRx+/Admin+, Rx+/Admin−, Rx−/Admin+", "#EBF5FB", C_BLUE, "-"),
+        (11.1, 7.8, "Tier 2 · Timing & Sequence", "Reconciled", "Carried-in vs new-start active Rx\nFirst verified time & sequence", "#E8F8F5", C_TEAL, "-"),
         (1.9, 7.7, "Tier 3 · Dose Intensity", "Guardrail", "Raw dose/unit tuple flags\nCross-channel alerts (e.g., diuretic dose)", "#FEF9E7", C_AMBER, "--"),
     ]
     for ty, th, tt, ts, td, fc, ec, ls in tiers:
@@ -432,7 +432,7 @@ def make_fig3() -> None:
     ax1.set_yticklabels([r[0] for r in rows_a], fontsize=8.1)
     ax1.invert_yaxis()
     ax1.set_xlim(-3, 103)
-    ax1.set_xlabel("Patients Meeting Pharmacodynamic Response (%)")
+    ax1.set_xlabel("Admissions Meeting Pharmacodynamic Response (%)")
     ax1.scatter([], [], marker="o", s=60, color=C_BLUE, edgecolor=C_DARK, linewidth=0.7, label="Rx+ / Admin+")
     ax1.scatter([], [], marker="D", s=58, color=C_TEAL, edgecolor=C_DARK, linewidth=0.7, label="Rx− / Admin+")
     ax1.scatter([], [], marker="s", s=58, color=C_ORANGE, edgecolor=C_DARK, linewidth=0.7, label="Rx+ / Admin−")
@@ -501,25 +501,29 @@ def make_fig3() -> None:
     ax_b1.legend(loc="upper center", bbox_to_anchor=(0.95, 1.26), ncol=2, fontsize=7.8)
 
     # Panel C: Insulin exact joint computation (verified against table_p3a_insulin_feedback_strata.csv)
-    m4_hi_i = pd.read_parquet(WH / "mimic4_v2_cohort.parquet", columns=["hadm_id", "in_high_emar_era", "insulin_emar_ss24"])
-    m4_hi_i = m4_hi_i[m4_hi_i["in_high_emar_era"] == 1].set_index("hadm_id")[["insulin_emar_ss24"]]
+    m4_hi_i = pd.read_parquet(WH / "mimic4_v2_cohort.parquet", columns=["hadm_id", "in_high_emar_era", "exit_hr", "insulin_emar_ss24"])
+    m4_hi_i = m4_hi_i[m4_hi_i["in_high_emar_era"] == 1].set_index("hadm_id")
     m4_ev_i = pd.read_parquet(WH / "mimic4_v2_clockA_events.parquet")
     m4_ev_i = m4_ev_i[m4_ev_i["drug_key"] == "insulin"].copy()
+    ex_ev_i = m4_ev_i["hadm_id"].map(m4_hi_i["exit_hr"])
+    m4_ev_i["emar_sched_hr"] = m4_ev_i["emar_sched_hr"].where(m4_ev_i["emar_sched_hr"] <= ex_ev_i + 1e-9, np.nan)
     m4_ev_i["t0"] = np.where(
         m4_ev_i["admin24"] == 1,
         m4_ev_i["first_admin_24h"],
         m4_ev_i["emar_sched_hr"].where(m4_ev_i["emar_sched_hr"].notna(), m4_ev_i["rx_start_hr"]),
     )
     m4_lb_i = pd.read_parquet(WH / "mimic4_v2_clockA_labs.parquet")
-    ins_g = m4_lb_i[m4_lb_i["lab_type"] == "glu"].merge(
+    m4_lb_i = m4_lb_i[(m4_lb_i["lab_type"] == "glu") & (m4_lb_i["hrs"] <= (m4_lb_i["hadm_id"].map(m4_hi_i["exit_hr"]) + 1e-9))]
+    ins_g = m4_lb_i.merge(
         m4_ev_i[["hadm_id", "rx_act24", "admin24", "t0"]].dropna(subset=["t0"]), on="hadm_id"
     )
     ins_pre = (
         ins_g[(ins_g["hrs"] >= ins_g["t0"] - 6.0) & (ins_g["hrs"] < ins_g["t0"])]
-        .sort_values("hrs")
-        .groupby("hadm_id")
-        .last()
-        .join(m4_hi_i, how="inner")
+        .dropna(subset=["valuenum"])
+        .sort_values(["hrs", "valuenum"], kind="mergesort")
+        .drop_duplicates(subset=["hadm_id"], keep="last")
+        .set_index("hadm_id")
+        .join(m4_hi_i[["insulin_emar_ss24"]], how="inner")
     )
 
     ax_c = fig.add_subplot(gs_r[1])
@@ -970,7 +974,7 @@ def make_fig6() -> None:
         fig.add_subplot(gs[0, 0]),
         [
             ("Ross (2026)\nTop-10% yield", float(r2_w["adj_or_primary_drift"]), float(r2_w["ci_lo"]), float(r2_w["ci_hi"])),
-            ("Bolton (2024)\nTPR at 10% FPR", float(r11_t["adj_or_primary_drift"]), float(r11_t["ci_lo"]), float(r11_t["ci_hi"])),
+            ("Bolton (2024)\nTPR at ~10% FPR target", float(r11_t["adj_or_primary_drift"]), float(r11_t["ci_lo"]), float(r11_t["ci_hi"])),
         ],
         xlim=(-7.2, 1.0),
         xlabel="Paired Shift (pp)",
@@ -1111,63 +1115,73 @@ def make_fig6() -> None:
 # FIGURE S1: PRISMA-ScR Flowchart (Plain English, 2 PDFs/footnotes verified)
 # =============================================================================
 def make_fig_s1_prisma() -> None:
-    fig, ax = plt.subplots(figsize=(12.2, 8.2))
-    ax.set_xlim(0, 100); ax.set_ylim(0, 74); ax.axis("off")
+    fig, ax = plt.subplots(figsize=(12.2, 9.1))
+    ax.set_xlim(0, 100); ax.set_ylim(0, 86); ax.axis("off")
 
     for sy, sh, sl, fc, ec in [
-        (60.5, 11.5, "Identification", "#EBF5FB", C_BLUE),
-        (36.0, 22.0, "Screening", "#F0F4F8", C_SLATE),
-        (16.0, 17.5, "Code &\nData Audit", "#FEF9E7", C_AMBER),
-        (2.0, 11.5, "Included", "#E8F8F5", C_TEAL),
+        (73.0, 11.0, "Identification", "#EBF5FB", C_BLUE),
+        (37.5, 33.5, "Screening &\nFull Text", "#F0F4F8", C_SLATE),
+        (16.0, 19.5, "Code &\nData Audit", "#FEF9E7", C_AMBER),
+        (2.0, 11.8, "Included", "#E8F8F5", C_TEAL),
     ]:
         _rbox(ax, 1.0, sy, 5.2, sh, fc, ec, lw=1.2, rad=0.6)
-        ax.text(3.6, sy + sh / 2, sl, rotation=90, ha="center", va="center", fontsize=8.4, fontweight="bold", color=C_DARK)
+        ax.text(3.6, sy + sh / 2, sl, rotation=90, ha="center", va="center", fontsize=7.6, fontweight="bold", color=C_DARK)
 
-    _rbox(ax, 9.0, 61.5, 42.0, 10.0, "#F0F6FA", C_BLUE, lw=1.3, rad=0.8)
-    ax.text(30.0, 68.4, "Unique PMC full-text records identified (n = 1,142)", ha="center", va="center", fontsize=8.8, fontweight="bold", color=C_DARK)
-    ax.text(30.0, 64.5, "Exhaustive zero-drug-filter full-text PMC query\nMIMIC-IV / NWICU identifiers + 10 public code-host domains", ha="center", va="center", fontsize=7.3, color=C_SLATE, linespacing=1.3)
+    _rbox(ax, 9.0, 73.5, 42.0, 10.0, "#F0F6FA", C_BLUE, lw=1.3, rad=0.8)
+    ax.text(30.0, 80.4, "Unique PMC full-text records identified (n = 1,142)", ha="center", va="center", fontsize=8.8, fontweight="bold", color=C_DARK)
+    ax.text(30.0, 76.5, "Exhaustive zero-drug-filter full-text PMC query\nMIMIC-IV / NWICU identifiers + 10 search terms (7 code platforms)", ha="center", va="center", fontsize=7.2, color=C_SLATE, linespacing=1.3)
 
-    _rbox(ax, 57.5, 61.5, 40.5, 10.0, "#F8FAFC", C_GRAY, lw=1.0, rad=0.8)
-    ax.text(77.75, 68.4, "Scope & negative-control checks (n = 159)", ha="center", va="center", fontsize=8.3, fontweight="bold", color=C_DARK)
-    ax.text(77.75, 64.5, "• PMC 'code availability' w/o host name: 0 / 147 missed\n• Paywalled PubMed w/ code keywords: 0 / 12 missed", ha="center", va="center", fontsize=7.3, color=C_SLATE, linespacing=1.3)
-    _arrow(ax, 57.5, 66.5, 51.0, 66.5, C_GRAY, lw=1.1, ls="--", ms=9)
+    _rbox(ax, 57.5, 73.5, 40.5, 10.0, "#F8FAFC", C_GRAY, lw=1.0, rad=0.8)
+    ax.text(77.75, 80.4, "Targeted negative-control checks", ha="center", va="center", fontsize=8.3, fontweight="bold", color=C_DARK)
+    ax.text(77.75, 76.5, "• PMC 'code availability' w/o host: 0 / 147 (expanded 0 / 174)\n• Non-PMC PubMed w/ code terms: 0 / 13 missed", ha="center", va="center", fontsize=7.0, color=C_SLATE, linespacing=1.3)
+    _arrow(ax, 57.5, 78.5, 51.0, 78.5, C_GRAY, lw=1.1, ls="--", ms=9)
 
-    _rbox(ax, 9.0, 49.0, 42.0, 7.5, "white", C_SLATE, lw=1.2, rad=0.7)
-    ax.text(30.0, 52.75, "Title & abstract screened (n = 1,142)", ha="center", va="center", fontsize=8.6, fontweight="bold", color=C_DARK)
-    _arrow(ax, 30.0, 61.5, 30.0, 56.5, C_DARK, lw=1.35)
+    _rbox(ax, 9.0, 62.5, 42.0, 7.2, "white", C_SLATE, lw=1.2, rad=0.7)
+    ax.text(30.0, 66.1, "Stage 1 algorithmic prescreen (n = 1,142)", ha="center", va="center", fontsize=8.6, fontweight="bold", color=C_DARK)
+    _arrow(ax, 30.0, 73.5, 30.0, 69.7, C_DARK, lw=1.35)
 
-    _rbox(ax, 57.5, 47.0, 40.5, 11.2, "#FFF5F5", C_ORANGE, lw=1.1, rad=0.7)
-    ax.text(59.3, 55.6, "Excluded at Stage 1 (n = 563)", ha="left", va="center", fontsize=8.3, fontweight="bold", color=C_ORANGE)
-    ax.text(59.3, 51.0, "• Incidental / non-drug mention (n = 352)\n• No medication exposure terms (n = 164)\n• Review, editorial, or protocol (n = 47)", ha="left", va="center", fontsize=7.4, color=C_DARK, linespacing=1.35)
-    _arrow(ax, 51.0, 52.75, 57.5, 52.75, C_ORANGE, lw=1.25)
+    _rbox(ax, 57.5, 61.0, 40.5, 10.2, "#FFF5F5", C_ORANGE, lw=1.1, rad=0.7)
+    ax.text(59.3, 68.8, "Excluded at Stage 1 (n = 563)", ha="left", va="center", fontsize=8.2, fontweight="bold", color=C_ORANGE)
+    ax.text(59.3, 64.5, "• Incidental / non-drug mention (n = 352)\n• No medication exposure terms (n = 164)\n• Review, editorial, or protocol (n = 47)", ha="left", va="center", fontsize=7.3, color=C_DARK, linespacing=1.32)
+    _arrow(ax, 51.0, 66.1, 57.5, 66.1, C_ORANGE, lw=1.25)
 
-    _rbox(ax, 9.0, 36.5, 42.0, 7.5, "white", C_SLATE, lw=1.2, rad=0.7)
-    ax.text(30.0, 41.3, "Stage 2 eligibility screened (n = 579)", ha="center", va="center", fontsize=8.6, fontweight="bold", color=C_DARK)
-    ax.text(30.0, 38.4, "Title & abstract eligibility screen; 89 full texts audited below", ha="center", va="center", fontsize=6.9, color=C_SLATE)
-    _arrow(ax, 30.0, 49.0, 30.0, 44.0, C_DARK, lw=1.35)
+    _rbox(ax, 9.0, 50.3, 42.0, 7.4, "white", C_SLATE, lw=1.2, rad=0.7)
+    ax.text(30.0, 55.0, "Stage 2 title & abstract screen (n = 579)", ha="center", va="center", fontsize=8.6, fontweight="bold", color=C_DARK)
+    ax.text(30.0, 52.2, "LLM-assisted eligibility screen on 520-char abstracts", ha="center", va="center", fontsize=6.9, color=C_SLATE)
+    _arrow(ax, 30.0, 62.5, 30.0, 57.7, C_DARK, lw=1.35)
 
-    _rbox(ax, 57.5, 33.8, 40.5, 11.6, "#FFF5F5", C_ORANGE, lw=1.1, rad=0.7)
-    ax.text(59.3, 42.9, "Excluded at Stage 2 (n = 494)", ha="left", va="center", fontsize=8.3, fontweight="bold", color=C_ORANGE)
-    ax.text(59.3, 38.0, "• Not primary inpatient medication study (n = 361)\n• Wrong database / not MIMIC-IV or NWICU (n = 91)\n• Non-original research (n = 40)\n• Explicit pre-v1.0 MIMIC-IV v0.4 (n = 2)", ha="left", va="center", fontsize=7.25, color=C_DARK, linespacing=1.28)
-    _arrow(ax, 51.0, 40.25, 57.5, 40.25, C_ORANGE, lw=1.25)
+    _rbox(ax, 57.5, 49.0, 40.5, 10.2, "#FFF5F5", C_ORANGE, lw=1.1, rad=0.7)
+    ax.text(59.3, 56.8, "Excluded at Stage 2 title/abstract (n = 490)", ha="left", va="center", fontsize=8.2, fontweight="bold", color=C_ORANGE)
+    ax.text(59.3, 52.5, "• Not primary inpatient medication study (n = 361)\n• Wrong database / not MIMIC-IV or NWICU (n = 89)\n• Non-original research (n = 40)", ha="left", va="center", fontsize=7.3, color=C_DARK, linespacing=1.32)
+    _arrow(ax, 51.0, 54.0, 57.5, 54.0, C_ORANGE, lw=1.25)
 
-    _rbox(ax, 9.0, 21.0, 42.0, 10.2, "#FEF9E7", C_AMBER, lw=1.35, rad=0.8)
-    ax.text(30.0, 28.0, "Eligible MIMIC-IV (v1.0–v3.1) / NWICU\ninpatient medication studies (n = 85)", ha="center", va="center", fontsize=8.6, fontweight="bold", color=C_DARK, linespacing=1.22)
-    ax.text(30.0, 23.2, "87 XML + 2 PDF/footnote verified · 19 live EHR SQL · 3 already eMAR\n3 dead/404 · 12 incomplete code · 1 preprint dup. · 47 no repo", ha="center", va="center", fontsize=6.65, color=C_SLATE, linespacing=1.3)
-    _arrow(ax, 30.0, 36.5, 30.0, 31.2, C_DARK, lw=1.35)
+    _rbox(ax, 9.0, 38.2, 42.0, 7.4, "white", C_SLATE, lw=1.2, rad=0.7)
+    ax.text(30.0, 42.9, "Full-text & code eligibility assessed (n = 89)", ha="center", va="center", fontsize=8.6, fontweight="bold", color=C_DARK)
+    ax.text(30.0, 40.1, "Manual adjudication: 87 JATS XML + 2 offline PDF/footnotes", ha="center", va="center", fontsize=6.9, color=C_SLATE)
+    _arrow(ax, 30.0, 50.3, 30.0, 45.6, C_DARK, lw=1.35)
 
-    _rbox(ax, 57.5, 15.6, 40.5, 16.5, "#FFF9F0", C_AMBER, lw=1.15, rad=0.8)
-    ax.text(59.3, 29.8, "Not executable / excluded after audit (n = 74)", ha="left", va="center", fontsize=8.2, fontweight="bold", color=C_DARK)
-    ax.text(59.3, 22.3, "• No author code repo / infra-only (n = 47)\n• Incomplete / no full usable EHR SQL (n = 12)\n• Broken or private author repository, HTTP 404 (n = 3)\n• Preprint duplicate of PMC12075795 (n = 1)\n• Live EHR-SQL repo, excluded post-static audit (n = 11):\n    – Unavailable external cohort / pure-ICU scope (n = 7)\n    – Incomplete / schema-mismatched pipeline (n = 4)", ha="left", va="center", fontsize=7.15, color=C_DARK, linespacing=1.33)
-    _arrow(ax, 51.0, 25.0, 57.5, 25.0, C_AMBER, lw=1.25)
+    _rbox(ax, 57.5, 37.8, 40.5, 8.2, "#FFF5F5", C_ORANGE, lw=1.1, rad=0.7)
+    ax.text(59.3, 43.8, "Excluded upon full-text review (n = 4)", ha="left", va="center", fontsize=8.2, fontweight="bold", color=C_ORANGE)
+    ax.text(59.3, 40.3, "• Wrong database / non-MIMIC-IV or NWICU (n = 2)\n• Explicit pre-v1.0 MIMIC-IV v0.4 cohort (n = 2)", ha="left", va="center", fontsize=7.3, color=C_DARK, linespacing=1.35)
+    _arrow(ax, 51.0, 41.9, 57.5, 41.9, C_ORANGE, lw=1.25)
 
-    _rbox(ax, 9.0, 2.2, 89.0, 10.6, "#E8F8F5", C_TEAL, lw=1.45, rad=0.9)
-    ax.text(53.5, 10.2, "Included in Quantitative Evaluation (n = 11 studies)", ha="center", va="center", fontsize=9.2, fontweight="bold", color=C_DARK)
-    _rbox(ax, 12.0, 3.6, 39.5, 4.9, "white", C_BLUE, lw=1.1, rad=0.55)
-    ax.text(31.75, 6.05, "Downstream 3-Arm Reanalyses (n = 9)\n8 order/pump-based studies + 1 eMAR dual-DB study", ha="center", va="center", fontsize=7.35, color=C_DARK, linespacing=1.32)
-    _rbox(ax, 55.5, 3.6, 39.5, 4.9, "white", C_TEAL, lw=1.1, rad=0.55)
-    ax.text(75.25, 6.05, "Forensic eMAR-Only Audits (n = 2)\nJagesar (2026) steroids & Sacha (2025) septic shock", ha="center", va="center", fontsize=7.35, color=C_DARK, linespacing=1.32)
-    _arrow(ax, 30.0, 21.0, 30.0, 12.8, C_TEAL, lw=1.45)
+    _rbox(ax, 9.0, 21.6, 42.0, 10.6, "#FEF9E7", C_AMBER, lw=1.35, rad=0.8)
+    ax.text(30.0, 28.9, "Eligible MIMIC-IV (v1.0–v3.1) / NWICU\ninpatient medication reports (n = 85)", ha="center", va="center", fontsize=8.6, fontweight="bold", color=C_DARK, linespacing=1.22)
+    ax.text(30.0, 24.0, "19 live EHR SQL · 3 already eMAR · 3 dead/404\n12 incomplete code · 1 preprint dup. · 47 no repo", ha="center", va="center", fontsize=6.8, color=C_SLATE, linespacing=1.32)
+    _arrow(ax, 30.0, 38.2, 30.0, 32.2, C_DARK, lw=1.35)
+
+    _rbox(ax, 57.5, 16.4, 40.5, 17.5, "#FFF9F0", C_AMBER, lw=1.15, rad=0.8)
+    ax.text(59.3, 31.6, "Not executable / excluded after audit (n = 74)", ha="left", va="center", fontsize=8.2, fontweight="bold", color=C_DARK)
+    ax.text(59.3, 23.6, "• No author code repo / infra-only (n = 47)\n• Incomplete / no full usable EHR SQL (n = 12)\n• Broken or private author repository, HTTP 404 (n = 3)\n• Preprint duplicate of PMC12075795 (n = 1)\n• Live EHR-SQL repo, excluded post-static audit (n = 11):\n    – Unavailable external cohort / pure-ICU scope (n = 7)\n    – Incomplete / schema-mismatched pipeline (n = 4)", ha="left", va="center", fontsize=7.15, color=C_DARK, linespacing=1.35)
+    _arrow(ax, 51.0, 26.5, 57.5, 26.5, C_AMBER, lw=1.25)
+
+    _rbox(ax, 9.0, 2.2, 89.0, 11.2, "#E8F8F5", C_TEAL, lw=1.45, rad=0.9)
+    ax.text(53.5, 10.6, "Included in Quantitative Evaluation (n = 11 studies)", ha="center", va="center", fontsize=9.2, fontweight="bold", color=C_DARK)
+    _rbox(ax, 12.0, 3.7, 39.5, 5.1, "white", C_BLUE, lw=1.1, rad=0.55)
+    ax.text(31.75, 6.25, "Downstream 3-Arm Reanalyses (n = 9)\n8 order/pump-based studies + 1 eMAR dual-DB study", ha="center", va="center", fontsize=7.35, color=C_DARK, linespacing=1.32)
+    _rbox(ax, 55.5, 3.7, 39.5, 5.1, "white", C_TEAL, lw=1.1, rad=0.55)
+    ax.text(75.25, 6.25, "Forensic eMAR-Only Audits (n = 2)\nJagesar (2026) steroids & Sacha (2025) septic shock", ha="center", va="center", fontsize=7.35, color=C_DARK, linespacing=1.32)
+    _arrow(ax, 30.0, 21.6, 30.0, 13.4, C_TEAL, lw=1.45)
 
     save_both(fig, "FigS1_v5_prisma_scr_flow")
 
@@ -1202,7 +1216,7 @@ def make_fig_s2_nwicu() -> None:
 
     xlabels = [
         f"NWICU Applied\n(Primary Reference)\n({ft.loc[0,'total_rows']/1e6:.2f}M)",
-        f"NWICU Confirmed\n(Scheduled Entries)\n({ft.loc[1,'total_rows']/1e6:.2f}M)",
+        f"NWICU Confirmed\n(Suspected Scheduled)\n({ft.loc[1,'total_rows']/1e6:.2f}M)",
         f"NWICU Not Given\n(Withheld / Refused)\n({ft.loc[2,'total_rows']/1e6:.2f}M)",
         f"MIMIC-IV Given\n(Primary Reference)\n({ft.loc[3,'total_rows']/1e6:.2f}M)",
     ]

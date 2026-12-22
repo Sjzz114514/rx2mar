@@ -1,17 +1,17 @@
-drug,stratum,sample,n_rx_active,pct_not_given_r1,pct_explicit_sliding_scale_ng
-Insulin (base Glu mg/dL),<=140,full_admissions,8058,55.9,78.7
-Insulin (base Glu mg/dL),141-180,full_admissions,4740,24.5,59.1
-Insulin (base Glu mg/dL),181-250,full_admissions,4342,10.2,48.4
-Insulin (base Glu mg/dL),>250,full_admissions,4222,2.2,40.8
-Insulin (base Glu mg/dL),<=140,first_admission_per_patient,6042,60.4,75.1
-Insulin (base Glu mg/dL),141-180,first_admission_per_patient,3570,27.7,55.0
-Insulin (base Glu mg/dL),181-250,first_admission_per_patient,2999,11.8,45.5
-Insulin (base Glu mg/dL),>250,first_admission_per_patient,2632,2.8,36.9
-Warfarin (base INR),"base INR <= 1.5, naive/low",full_admissions,472,6.1,
-Warfarin (base INR),"base INR <= 1.5, naive/low",first_admission_per_patient,417,6.5,
-Warfarin (base INR),"1.5 < base INR <= 2.0, subther",full_admissions,572,5.6,
-Warfarin (base INR),"1.5 < base INR <= 2.0, subther",first_admission_per_patient,461,6.5,
-Warfarin (base INR),"2.0 < base INR < 3.0, therapeutic",full_admissions,1059,6.6,
-Warfarin (base INR),"2.0 < base INR < 3.0, therapeutic",first_admission_per_patient,796,7.5,
-Warfarin (base INR),"base INR >= 3.0, high/titration-hold",full_admissions,500,37.8,
-Warfarin (base INR),"base INR >= 3.0, high/titration-hold",first_admission_per_patient,421,39.4,
+drug,stratum,sample,dedup_scope,n_rx_active,n_not_given,pct_not_given_r1,n_explicit_sliding_scale_ng,pct_ss_of_active,pct_ss_of_not_given,extreme_stratum_exact_ratio
+Insulin (base Glu mg/dL),<=140,full_admissions,none,8058,4507,55.9,3988.0,49.5,88.5,25.674
+Insulin (base Glu mg/dL),141-180,full_admissions,none,4738,1161,24.5,893.0,18.8,76.9,25.674
+Insulin (base Glu mg/dL),181-250,full_admissions,none,4343,443,10.2,285.0,6.6,64.3,25.674
+Insulin (base Glu mg/dL),>250,full_admissions,none,4223,92,2.2,33.0,0.8,35.9,25.674
+Insulin (base Glu mg/dL),<=140,first_admission_per_patient,global_before_stratification,6042,3652,60.4,3177.0,52.6,87.0,21.5065
+Insulin (base Glu mg/dL),141-180,first_admission_per_patient,global_before_stratification,3568,987,27.7,740.0,20.7,75.0,21.5065
+Insulin (base Glu mg/dL),181-250,first_admission_per_patient,global_before_stratification,3000,356,11.9,226.0,7.5,63.5,21.5065
+Insulin (base Glu mg/dL),>250,first_admission_per_patient,global_before_stratification,2633,74,2.8,25.0,0.9,33.8,21.5065
+Warfarin (base INR),"base INR <= 1.5, naive/low",full_admissions,none,472,29,6.1,,,,6.1523
+Warfarin (base INR),"1.5 < base INR <= 2.0, subther",full_admissions,none,572,32,5.6,,,,6.1523
+Warfarin (base INR),"2.0 < base INR < 3.0, therapeutic",full_admissions,none,1059,70,6.6,,,,6.1523
+Warfarin (base INR),"base INR >= 3.0, high/titration-hold",full_admissions,none,500,189,37.8,,,,6.1523
+Warfarin (base INR),"base INR <= 1.5, naive/low",first_admission_per_patient,global_before_stratification,347,24,6.9,,,,6.0925
+Warfarin (base INR),"1.5 < base INR <= 2.0, subther",first_admission_per_patient,global_before_stratification,341,23,6.7,,,,6.0925
+Warfarin (base INR),"2.0 < base INR < 3.0, therapeutic",first_admission_per_patient,global_before_stratification,661,53,8.0,,,,6.0925
+Warfarin (base INR),"base INR >= 3.0, high/titration-hold",first_admission_per_patient,global_before_stratification,318,134,42.1,,,,6.0925

@@ -1,5 +1,5 @@
-base_glu_stratum,n_rx_active,pct_not_given_r1,pct_explicit_sliding_scale_ng
-<=140,8058,55.9,78.7
-141-180,4740,24.5,59.1
-181-250,4342,10.2,48.4
->250,4222,2.2,40.8
+base_glu_stratum,n_rx_active,n_not_given,n_not_given_explicit_sliding_scale,pct_not_given_r1,pct_not_given_ss_of_active,pct_not_given_ss_of_not_given,pct_any_ss_flag_marginal_all_active
+<=140,8058,4507,3988,55.9,49.5,88.5,78.7
+141-180,4738,1161,893,24.5,18.8,76.9,59.2
+181-250,4343,443,285,10.2,6.6,64.3,48.4
+>250,4223,92,33,2.2,0.8,35.9,40.8

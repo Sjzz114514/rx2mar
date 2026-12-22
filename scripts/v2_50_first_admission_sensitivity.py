@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import sys
 import time
+from decimal import Decimal
 from pathlib import Path
 import numpy as np
 import pandas as pd
@@ -27,14 +28,65 @@ WH = ROOT / "outputs" / "warehouse_v2"
 OUT = ROOT / "outputs" / "tables_v2"
 
 
+def decimal_diff_ge(b: pd.Series, p: pd.Series, thresh: str) -> pd.Series:
+    t = Decimal(thresh)
+    return pd.Series(
+        [(Decimal(str(float(pv))) - Decimal(str(float(bv)))) >= t for bv, pv in zip(b.to_numpy(), p.to_numpy())],
+        index=b.index,
+    )
+
+
+def decimal_diff_le(b: pd.Series, p: pd.Series, thresh: str) -> pd.Series:
+    t = Decimal(thresh)
+    return pd.Series(
+        [(Decimal(str(float(pv))) - Decimal(str(float(bv)))) <= t for bv, pv in zip(b.to_numpy(), p.to_numpy())],
+        index=b.index,
+    )
+
+
+def decimal_ratio_ge(b: pd.Series, p: pd.Series, thresh: str) -> pd.Series:
+    t = Decimal(thresh)
+    return pd.Series(
+        [Decimal(str(float(pv))) >= (Decimal(str(float(bv))) * t) for bv, pv in zip(b.to_numpy(), p.to_numpy())],
+        index=b.index,
+    )
+
+
+def pick_whole_lab_row(df: pd.DataFrame, sort_cols: list[str], keep: str) -> pd.DataFrame:
+    """Select one complete laboratory row per hadm_id deterministically (no cross-row column stitching)."""
+    work = df.dropna(subset=["valuenum"]).copy()
+    if not len(work):
+        return work.set_index("hadm_id")
+    work = work.sort_values(sort_cols + ["valuenum"], kind="mergesort")
+    work = work.drop_duplicates(subset=["hadm_id"], keep=keep)
+    return work.set_index("hadm_id")
+
+
+def holm_adjust(pvals: np.ndarray) -> np.ndarray:
+    """Step-down Holm-Bonferroni adjustment across a finite family of P values."""
+    p = np.asarray(pvals, dtype=float)
+    m = len(p)
+    order = np.argsort(p)
+    adj = np.empty(m, dtype=float)
+    running_max = 0.0
+    for rank, idx in enumerate(order):
+        val = min(1.0, float(p[idx]) * (m - rank))
+        running_max = max(running_max, val)
+        adj[idx] = running_max
+    return adj
+
+
 def dedup_first_admission(df: pd.DataFrame, coh_meta: pd.DataFrame) -> pd.DataFrame:
-    """Keep each subject_id's earliest qualifying admission by (admittime, hadm_id)."""
+    """Keep each subject_id's earliest qualifying admission by (admittime, hadm_id) with strict key guards."""
     work = df.copy()
     if "hadm_id" not in work.columns:
         work = work.reset_index()
+    assert work["hadm_id"].notna().all(), "Missing hadm_id before deduplication"
     need_cols = [c for c in ["subject_id", "admittime"] if c not in work.columns]
     if need_cols:
-        work = work.merge(coh_meta[["hadm_id"] + need_cols], on="hadm_id", how="left")
+        work = work.merge(coh_meta[["hadm_id"] + need_cols], on="hadm_id", how="left", validate="m:1")
+    assert work["subject_id"].notna().all(), "Missing subject_id after cohort metadata join"
+    assert work["admittime"].notna().all(), "Missing admittime after cohort metadata join"
     work = work.sort_values(["subject_id", "admittime", "hadm_id"], kind="mergesort")
     work = work.drop_duplicates(subset=["subject_id"], keep="first")
     return work
@@ -109,7 +161,8 @@ def run_pd_probe_dual(
             np.minimum(m["t0"], m["first_admin_24h"]),
             m["t0"],
         )
-        b_df = m[(m["rel"] >= base_lo) & (m["hrs"] < t_base_cap)].sort_values("hrs").groupby("hadm_id").last()
+        b_sub = m[(m["rel"] >= base_lo) & (m["hrs"] < t_base_cap)]
+        b_df = pick_whole_lab_row(b_sub, ["hrs"], keep="last")
         b_cols = ["valuenum"] + (["ref_range_lower", "ref_range_upper"] if match_nwicu_ref else [])
         b_df = b_df[b_cols].rename(columns={"valuenum": "bval", "ref_range_lower": "b_rlo", "ref_range_upper": "b_rhi"})
 
@@ -119,9 +172,9 @@ def run_pd_probe_dual(
 
         if pick_mode == "nearest_target":
             p_sub_cens["dist"] = (p_sub_cens["rel"] - target_hr).abs()
-            p_df = p_sub_cens.sort_values("dist").groupby("hadm_id").first()
+            p_df = pick_whole_lab_row(p_sub_cens, ["dist", "rel"], keep="first")
         else:
-            p_df = p_sub_cens.sort_values("rel").groupby("hadm_id").first()
+            p_df = pick_whole_lab_row(p_sub_cens, ["rel"], keep="first")
 
         p_cols = ["valuenum", "rel"] + (["ref_range_lower", "ref_range_upper"] if match_nwicu_ref else [])
         p_df = p_df[p_cols].rename(columns={"valuenum": "pval", "rel": "elapsed_hr", "ref_range_lower": "p_rlo", "ref_range_upper": "p_rhi"})
@@ -203,29 +256,29 @@ def main() -> None:
     pd_rows = []
     pd_rows += run_pd_probe_dual(
         m4_hi, m4_ev, m4_lb, "magnesium_sulfate_iv", "mg", -6.0, 2.0, 8.0,
-        lambda b: b < 2.0, lambda b, p: (p - b) >= 0.3, 0.15,
+        lambda b: b < 2.0, lambda b, p: decimal_diff_ge(b, p, "0.3"), 0.15,
         "MIMIC-IV", "IV MgSO4 (excl OBS) -> 2-8h ΔMg",
         extra_coh_filter=lambda d: d["is_obs_service"] == 0,
     )
     pd_rows += run_pd_probe_dual(
         nw, nw_ev, nw_lb, "magnesium_sulfate_iv", "mg", -6.0, 2.0, 8.0,
-        lambda b: b < 2.0, lambda b, p: (p - b) >= 0.3, 0.15,
+        lambda b: b < 2.0, lambda b, p: decimal_diff_ge(b, p, "0.3"), 0.15,
         "NWICU", "IV MgSO4 -> 2-8h ΔMg",
     )
     pd_rows += run_pd_probe_dual(
         m4_hi, m4_ev, m4_lb, "methylprednisolone_iv", "glu", -6.0, 4.0, 12.0,
-        lambda b: b < 180.0, lambda b, p: (p - b) >= 40.0, 15.0,
+        lambda b: b < 180.0, lambda b, p: decimal_diff_ge(b, p, "40"), 15.0,
         "MIMIC-IV", "IV Methylpred -> 4-12h ΔGlu (all)",
     )
     pd_rows += run_pd_probe_dual(
         m4_hi, m4_ev, m4_lb, "methylprednisolone_iv", "glu", -6.0, 4.0, 12.0,
-        lambda b: b < 180.0, lambda b, p: (p - b) >= 40.0, 15.0,
+        lambda b: b < 180.0, lambda b, p: decimal_diff_ge(b, p, "40"), 15.0,
         "MIMIC-IV", "IV Methylpred -> 4-12h ΔGlu (steroid/insulin-free sens)",
         extra_coh_filter=lambda d: (d["insulin_admin24"] == 0) & (d["other_steroid_72h"] == 0),
     )
     pd_rows += run_pd_probe_dual(
         nw, nw_ev, nw_lb, "methylprednisolone_iv", "glu", -6.0, 4.0, 12.0,
-        lambda b: b < 180.0, lambda b, p: (p - b) >= 40.0, 15.0,
+        lambda b: b < 180.0, lambda b, p: decimal_diff_ge(b, p, "40"), 15.0,
         "NWICU", "IV Methylpred -> 4-12h ΔGlu",
     )
     for lbl, fn in [
@@ -236,43 +289,43 @@ def main() -> None:
     ]:
         pd_rows += run_pd_probe_dual(
             m4_hi, m4_ev, m4_lb, "warfarin", "inr", -24.0, 24.0, 96.0,
-            fn, lambda b, p: (p - b) >= 0.3, 0.25,
+            fn, lambda b, p: decimal_diff_ge(b, p, "0.3"), 0.25,
             "MIMIC-IV", lbl,
             extra_coh_filter=lambda d: d["vitk_given_120h"] == 0,
             pick_mode="nearest_target", target_hr=72.0,
         )
     pd_rows += run_pd_probe_dual(
         nw, nw_ev, nw_lb, "warfarin", "pt", -24.0, 24.0, 96.0,
-        lambda b: b > 0, lambda b, p: (p / b) >= 1.2, 0.15,
+        lambda b: b > 0, lambda b, p: decimal_ratio_ge(b, p, "1.2"), 0.15,
         "NWICU", "Warfarin -> 24-96h log(PT_post/PT_base) [matched ref interval]",
         extra_coh_filter=lambda d: d["vitk_given_120h"] == 0,
         pick_mode="nearest_target", target_hr=72.0, log_ratio=True, match_nwicu_ref=True,
     )
     pd_rows += run_pd_probe_dual(
         m4_hi, m4_ev, m4_lb, "heparin_iv_therapeutic", "aptt", -6.0, 2.0, 12.0,
-        lambda b: b <= 45.0, lambda b, p: (p - b) >= 15.0, 10.0,
+        lambda b: b <= 45.0, lambda b, p: decimal_diff_ge(b, p, "15"), 10.0,
         "MIMIC-IV", "Therapeutic IV Heparin -> 2-12h ΔaPTT",
     )
     pd_rows += run_pd_probe_dual(
         nw, nw_ev, nw_lb, "heparin_iv_therapeutic", "aptt", -6.0, 2.0, 12.0,
-        lambda b: b <= 45.0, lambda b, p: (p - b) >= 15.0, 10.0,
+        lambda b: b <= 45.0, lambda b, p: decimal_diff_ge(b, p, "15"), 10.0,
         "NWICU", "Therapeutic IV Heparin -> 2-12h ΔaPTT",
     )
     pd_rows += run_pd_probe_dual(
         m4_hi, m4_ev, m4_lb, "heparin_subq_prophylactic", "aptt", -6.0, 2.0, 12.0,
-        lambda b: b <= 45.0, lambda b, p: (p - b) >= 15.0, 10.0,
+        lambda b: b <= 45.0, lambda b, p: decimal_diff_ge(b, p, "15"), 10.0,
         "MIMIC-IV", "SC Prophylactic Heparin (neg ctrl) -> 2-12h ΔaPTT",
         extra_coh_filter=lambda d: d["heparin_iv_therapeutic_admin24"] == 0,
     )
     pd_rows += run_pd_probe_dual(
         nw, nw_ev, nw_lb, "heparin_subq_prophylactic", "aptt", -6.0, 2.0, 12.0,
-        lambda b: b <= 45.0, lambda b, p: (p - b) >= 15.0, 10.0,
+        lambda b: b <= 45.0, lambda b, p: decimal_diff_ge(b, p, "15"), 10.0,
         "NWICU", "SC Prophylactic Heparin (neg ctrl) -> 2-12h ΔaPTT",
         extra_coh_filter=lambda d: d["heparin_iv_therapeutic_admin24"] == 0,
     )
     pd_rows += run_pd_probe_dual(
         m4_hi, m4_ev, m4_lb, "insulin", "glu", -6.0, 1.0, 6.0,
-        lambda b: b >= 140.0, lambda b, p: (p - b) <= -30.0, 15.0,
+        lambda b: b >= 140.0, lambda b, p: decimal_diff_le(b, p, "-30"), 15.0,
         "MIMIC-IV", "Insulin (counter-example: sliding-scale feedback) -> 1-6h ΔGlu",
     )
     for ilbl, ifn in [
@@ -283,81 +336,140 @@ def main() -> None:
     ]:
         pd_rows += run_pd_probe_dual(
             m4_hi, m4_ev, m4_lb, "insulin", "glu", -6.0, 1.0, 6.0,
-            ifn, lambda b, p: (p - b) <= -30.0, 15.0,
+            ifn, lambda b, p: decimal_diff_le(b, p, "-30"), 15.0,
             "MIMIC-IV", ilbl,
         )
     pd_rows += run_pd_probe_dual(
         m4_hi, m4_ev, m4_lb, "potassium_chloride_replacement", "k", -6.0, 2.0, 8.0,
-        lambda b: b < 3.5, lambda b, p: (p - b) >= 0.3, 0.15,
+        lambda b: b < 3.5, lambda b, p: decimal_diff_ge(b, p, "0.3"), 0.15,
         "MIMIC-IV", "KCl Replacement (all, w/ maint fluid confounding) -> 2-8h ΔK",
     )
     pd_rows += run_pd_probe_dual(
         m4_hi, m4_ev, m4_lb, "potassium_chloride_replacement", "k", -6.0, 2.0, 8.0,
-        lambda b: b < 3.5, lambda b, p: (p - b) >= 0.3, 0.15,
+        lambda b: b < 3.5, lambda b, p: decimal_diff_ge(b, p, "0.3"), 0.15,
         "MIMIC-IV", "KCl Replacement (excl KCl maint IV fluids) -> 2-8h ΔK",
         extra_coh_filter=lambda d: d["kcl_maint_iv_72h"] == 0,
     )
 
     df_pd = pd.DataFrame(pd_rows)
 
-    # Verify exact 1:1 reproduction of published table_p3a_clockA_triangulation.csv on full_admissions
+    # Verify exact 1:1 keyed reproduction of ALL shared columns vs table_p3a_clockA_triangulation.csv
     ref_ca = pd.read_csv(OUT / "table_p3a_clockA_triangulation.csv")
-    got_ca = df_pd[df_pd["sample"] == "full_admissions"].drop(columns=["sample"]).reset_index(drop=True)
-    assert len(got_ca) == len(ref_ca), f"Row count mismatch: {len(got_ca)} vs {len(ref_ca)}"
-    for col in ["n_total", "n_11", "n_01", "n_10", "hit_pct_11", "hit_pct_01", "hit_pct_10", "mw_p_11_vs_10", "ancova_p_11_vs_10"]:
-        a = pd.to_numeric(got_ca[col], errors="coerce")
-        b = pd.to_numeric(ref_ca[col], errors="coerce")
-        diff = (a - b).abs().max()
-        assert np.isnan(diff) or diff < 1e-10, f"Primary reproduction drift in {col}: max_diff={diff}"
-    print("[PASS] Clock A full_admissions reproduced published table_p3a_clockA_triangulation.csv to <1e-10.")
+    got_ca = df_pd[df_pd["sample"] == "full_admissions"].drop(columns=["sample"]).copy()
+    key_cols = ["database", "probe", "comparison"]
+    m_chk = got_ca.merge(ref_ca, on=key_cols, how="outer", suffixes=("_got", "_ref"), indicator=True)
+    assert (m_chk["_merge"] == "both").all(), f"Key mismatch in Clock A reproduction:\n{m_chk[m_chk['_merge'] != 'both'][key_cols + ['_merge']]}"
+    shared_cols = [c for c in ref_ca.columns if c not in key_cols]
+    for col in shared_cols:
+        a = m_chk[f"{col}_got"]
+        b = m_chk[f"{col}_ref"]
+        assert (a.isna() == b.isna()).all(), f"NaN pattern mismatch in {col}"
+        if pd.api.types.is_bool_dtype(a) or col == "tost_equiv_005":
+            mask = a.notna()
+            assert (a[mask].astype(bool) == b[mask].astype(bool)).all(), f"Bool mismatch in {col}"
+        else:
+            diff = (pd.to_numeric(a, errors="coerce") - pd.to_numeric(b, errors="coerce")).abs().max()
+            assert np.isnan(diff) or diff < 1e-10, f"Primary reproduction drift in {col}: max_diff={diff}"
+    print(f"[PASS] Clock A full_admissions reproduced ALL {len(shared_cols)} shared columns keyed by (database, probe, comparison) to <1e-10.")
 
     # ------------------------------------------------------------------
-    # PART B: Insulin Sliding-Scale Withholding Gradient (1st-admission)
+    # PART B: Harmonized Global First-Admission Withholding Gradients
+    # (Both Insulin & Warfarin deduplicated globally BEFORE stratification!)
     # ------------------------------------------------------------------
     m4_meta = m4_hi[["hadm_id", "subject_id", "admittime"]].drop_duplicates("hadm_id")
+    ex_m4 = m4_hi.set_index("hadm_id")["exit_hr"]
+
+    # B1. Insulin
     ins_ev = m4_ev[m4_ev["drug_key"] == "insulin"].copy()
+    ex_ev_i = ins_ev["hadm_id"].map(ex_m4)
+    ins_ev["emar_sched_hr"] = ins_ev["emar_sched_hr"].where(ins_ev["emar_sched_hr"] <= ex_ev_i + 1e-9, np.nan)
     ins_ev["t0"] = np.where(
         ins_ev["admin24"] == 1,
         ins_ev["first_admin_24h"],
         ins_ev["emar_sched_hr"].where(ins_ev["emar_sched_hr"].notna(), ins_ev["rx_start_hr"]),
     )
-    ins_g = m4_lb[m4_lb["lab_type"] == "glu"].merge(
-        ins_ev[["hadm_id", "rx_act24", "admin24", "t0"]].dropna(subset=["t0"]), on="hadm_id"
-    )
-    ins_pre = ins_g[(ins_g["hrs"] >= ins_g["t0"] - 6.0) & (ins_g["hrs"] < ins_g["t0"])].sort_values("hrs").groupby("hadm_id").last()
+    ins_lb = m4_lb[m4_lb["lab_type"] == "glu"].copy()
+    ins_lb = ins_lb[ins_lb["hrs"] <= (ins_lb["hadm_id"].map(ex_m4) + 1e-9)]
+    ins_g = ins_lb.merge(ins_ev[["hadm_id", "rx_act24", "admin24", "t0"]].dropna(subset=["t0"]), on="hadm_id")
+    ins_pre = pick_whole_lab_row(ins_g[(ins_g["hrs"] >= ins_g["t0"] - 6.0) & (ins_g["hrs"] < ins_g["t0"])], ["hrs"], keep="last")
     ins_pre = ins_pre.join(m4_hi.set_index("hadm_id")[["insulin_emar_ss24"]], how="inner").reset_index()
     ins_pre_rx = ins_pre[ins_pre["rx_act24"] == 1].copy()
     ins_pre_rx_first = dedup_first_admission(ins_pre_rx, m4_meta)
 
     fb_rows = []
     for s_name, df_s in [("full_admissions", ins_pre_rx), ("first_admission_per_patient", ins_pre_rx_first)]:
+        r_hi_glu = df_s[df_s["valuenum"] > 250.0]
+        r_lo_glu = df_s[df_s["valuenum"] <= 140.0]
+        exact_ratio = ((r_lo_glu["admin24"] == 0).mean() / (r_hi_glu["admin24"] == 0).mean()) if len(r_hi_glu) and (r_hi_glu["admin24"] == 0).sum() else np.nan
         for lbl, lo, hi in [("<=140", -1e9, 140.0), ("141-180", 140.0, 180.0), ("181-250", 180.0, 250.0), (">250", 250.0, 1e9)]:
             sub_i = df_s[(df_s["valuenum"] > lo) & (df_s["valuenum"] <= hi)]
+            n_act = int(len(sub_i))
+            n_ng = int((sub_i["admin24"] == 0).sum())
+            n_ss_ng = int(((sub_i["admin24"] == 0) & (sub_i["insulin_emar_ss24"] == 1)).sum())
             fb_rows.append({
                 "drug": "Insulin (base Glu mg/dL)",
                 "stratum": lbl,
                 "sample": s_name,
-                "n_rx_active": len(sub_i),
-                "pct_not_given_r1": round(100.0 * (sub_i["admin24"] == 0).mean(), 1) if len(sub_i) else np.nan,
-                "pct_explicit_sliding_scale_ng": round(100.0 * (sub_i["insulin_emar_ss24"] == 1).mean(), 1) if len(sub_i) else np.nan,
+                "dedup_scope": "none" if s_name == "full_admissions" else "global_before_stratification",
+                "n_rx_active": n_act,
+                "n_not_given": n_ng,
+                "pct_not_given_r1": round(100.0 * n_ng / max(1, n_act), 1),
+                "n_explicit_sliding_scale_ng": n_ss_ng,
+                "pct_ss_of_active": round(100.0 * n_ss_ng / max(1, n_act), 1),
+                "pct_ss_of_not_given": round(100.0 * n_ss_ng / max(1, n_ng), 1) if n_ng else np.nan,
+                "extreme_stratum_exact_ratio": round(float(exact_ratio), 4),
             })
 
-    # Warfarin INR withholding gradient (from actual common-opportunity active warfarin admissions across 4 INR strata)
-    for lbl in [
-        "Warfarin (base INR <= 1.5, naive/low)",
-        "Warfarin (1.5 < base INR <= 2.0, subther)",
-        "Warfarin (2.0 < base INR < 3.0, therapeutic)",
-        "Warfarin (base INR >= 3.0, high/titration-hold)",
-    ]:
-        for s_name in ["full_admissions", "first_admission_per_patient"]:
-            r = df_pd[(df_pd["probe"] == lbl) & (df_pd["comparison"] == "common_opportunity_11_vs_10") & (df_pd["sample"] == s_name)].iloc[0]
+    # B2. Warfarin (global first-qualifying admission across ALL 4 INR strata before stratification -> 1,667 unique patients!)
+    w_valid_ids = set(m4_hi.loc[m4_hi["vitk_given_120h"] == 0, "hadm_id"])
+    w_ev = m4_ev[(m4_ev["drug_key"] == "warfarin") & (m4_ev["hadm_id"].isin(w_valid_ids))].copy()
+    w_ev["grp"] = w_ev["rx_act24"].astype(str) + w_ev["admin24"].astype(str)
+    w_ev = w_ev[w_ev["grp"].isin(["11", "10"])].copy()
+    ex_ev_w = w_ev["hadm_id"].map(ex_m4)
+    w_ev["emar_sched_hr"] = w_ev["emar_sched_hr"].where(w_ev["emar_sched_hr"] <= ex_ev_w + 1e-9, np.nan)
+    w_ev["t0"] = w_ev["emar_sched_hr"].where(w_ev["emar_sched_hr"].notna(), w_ev["rx_start_hr"])
+    w_ev = w_ev.dropna(subset=["t0"])
+    w_lb = m4_lb[(m4_lb["lab_type"] == "inr") & (m4_lb["hadm_id"].isin(set(w_ev["hadm_id"])))].copy()
+    w_lb = w_lb[w_lb["hrs"] <= (w_lb["hadm_id"].map(ex_m4) + 1e-9)]
+    wm = w_lb.merge(w_ev[["hadm_id", "grp", "admin24", "t0", "first_admin_24h", "first_admin_any120"]], on="hadm_id", how="inner")
+    wm["rel"] = wm["hrs"] - wm["t0"]
+    wt_cap = np.where((wm["admin24"] == 1) & wm["first_admin_24h"].notna(), np.minimum(wm["t0"], wm["first_admin_24h"]), wm["t0"])
+    wb_df = pick_whole_lab_row(wm[(wm["rel"] >= -24.0) & (wm["hrs"] < wt_cap)], ["hrs"], keep="last")[["valuenum"]].rename(columns={"valuenum": "bval"})
+    wp_sub = wm[(wm["rel"] >= 24.0) & (wm["rel"] <= 96.0)].copy()
+    wp_sub = wp_sub[~((wp_sub["admin24"] == 1) & wp_sub["first_admin_24h"].notna() & (wp_sub["hrs"] <= wp_sub["first_admin_24h"]))].copy()
+    wp_sub = wp_sub[~((wp_sub["admin24"] == 0) & wp_sub["first_admin_any120"].notna() & (wp_sub["first_admin_any120"] <= wp_sub["hrs"]))].copy()
+    wp_sub["dist"] = (wp_sub["rel"] - 72.0).abs()
+    wp_df = pick_whole_lab_row(wp_sub, ["dist", "rel"], keep="first")[["valuenum"]].rename(columns={"valuenum": "pval"})
+    w_all = w_ev.set_index("hadm_id")[["grp", "admin24", "t0"]].join(wb_df, how="inner").join(wp_df, how="inner").reset_index()
+    w_all_first = dedup_first_admission(w_all, m4_meta)
+    assert len(w_all) == 2603 and len(w_all_first) == 1667, f"Warfarin global counts unexpected: {len(w_all)} / {len(w_all_first)}"
+
+    w_strata_defs = [
+        ("base INR <= 1.5, naive/low", lambda b: b <= 1.5),
+        ("1.5 < base INR <= 2.0, subther", lambda b: (b > 1.5) & (b <= 2.0)),
+        ("2.0 < base INR < 3.0, therapeutic", lambda b: (b > 2.0) & (b < 3.0)),
+        ("base INR >= 3.0, high/titration-hold", lambda b: b >= 3.0),
+    ]
+    for s_name, df_w in [("full_admissions", w_all), ("first_admission_per_patient", w_all_first)]:
+        w_lo = df_w[df_w["bval"] <= 1.5]
+        w_hi = df_w[df_w["bval"] >= 3.0]
+        w_ratio = ((w_hi["grp"] == "10").mean() / (w_lo["grp"] == "10").mean()) if len(w_lo) and (w_lo["grp"] == "10").sum() else np.nan
+        for slbl, sfn in w_strata_defs:
+            sub_w = df_w[sfn(df_w["bval"])]
+            n_act = int(len(sub_w))
+            n_ng = int((sub_w["grp"] == "10").sum())
             fb_rows.append({
                 "drug": "Warfarin (base INR)",
-                "stratum": lbl.split("(", 1)[1].rstrip(")"),
+                "stratum": slbl,
                 "sample": s_name,
-                "n_rx_active": int(r["n_total"]),
-                "pct_not_given_r1": round(100.0 * r["n_10"] / max(1, r["n_total"]), 1),
-                "pct_explicit_sliding_scale_ng": np.nan,
+                "dedup_scope": "none" if s_name == "full_admissions" else "global_before_stratification",
+                "n_rx_active": n_act,
+                "n_not_given": n_ng,
+                "pct_not_given_r1": round(100.0 * n_ng / max(1, n_act), 1),
+                "n_explicit_sliding_scale_ng": np.nan,
+                "pct_ss_of_active": np.nan,
+                "pct_ss_of_not_given": np.nan,
+                "extreme_stratum_exact_ratio": round(float(w_ratio), 4),
             })
     df_fb = pd.DataFrame(fb_rows)
 
@@ -445,6 +557,18 @@ def main() -> None:
             })
 
     df_dm = pd.DataFrame(dm_rows)
+    # Add Holm-Bonferroni multiplicity adjustment across the 22 Se/Sp tests within each sample definition
+    full_22 = holm_adjust(np.concatenate([df_dm["full_p_diff_se"].to_numpy(), df_dm["full_p_diff_sp"].to_numpy()]))
+    first_22 = holm_adjust(np.concatenate([df_dm["first_p_diff_se"].to_numpy(), df_dm["first_p_diff_sp"].to_numpy()]))
+    n_pairs = len(df_dm)
+    df_dm["full_p_diff_se_holm22"] = full_22[:n_pairs]
+    df_dm["full_p_diff_sp_holm22"] = full_22[n_pairs:]
+    df_dm["full_is_diff_holm_005"] = (df_dm["full_p_diff_se_holm22"] < 0.05) | (df_dm["full_p_diff_sp_holm22"] < 0.05)
+    df_dm["first_p_diff_se_holm22"] = first_22[:n_pairs]
+    df_dm["first_p_diff_sp_holm22"] = first_22[n_pairs:]
+    df_dm["first_is_diff_holm_005"] = (df_dm["first_p_diff_se_holm22"] < 0.05) | (df_dm["first_p_diff_sp_holm22"] < 0.05)
+    df_dm["holm_conclusion_unchanged"] = df_dm["full_is_diff_holm_005"] == df_dm["first_is_diff_holm_005"]
+
     ref_cb = pd.read_csv(OUT / "table_p3b_clockB_primary_distortion.csv")
     merged_chk = df_dm.merge(ref_cb[["database", "pair", "diff_se_p", "diff_sp_p"]], on=["database", "pair"], how="inner")
     assert len(merged_chk) == len(df_dm), "Clock B merge mismatch"

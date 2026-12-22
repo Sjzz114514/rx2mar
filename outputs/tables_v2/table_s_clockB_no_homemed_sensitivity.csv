@@ -1,0 +1,5 @@
+database,pair,drug_key,dropped_ed_medrecon_covs,n_admissions,primary_delta_rd_pp,primary_ci_lo_pp,primary_ci_hi_pp,no_homemed_delta_rd_pp,no_homemed_ci_lo_pp,no_homemed_ci_hi_pp,no_homemed_p,diff_no_homemed_minus_primary_pp,no_homemed_aor_rx,no_homemed_aor_admin
+MIMIC-IV,2. IV Methylpred -> Hyperglycemia >=200 (24-72h),methylprednisolone_iv,"home_steroid,home_insulin",72269,-4.7401,-6.2824,-3.327,-4.7748,-6.3438,-3.3742,0.0,-0.0346,3.4763,2.126
+MIMIC-IV,3. Warfarin -> Supratherapeutic INR >=4.0 (24-120h),warfarin,home_warfarin,72009,0.2041,-0.0224,0.4261,0.202,-0.0154,0.4169,0.072,-0.0022,3.6754,4.1379
+MIMIC-IV,"6. Insulin -> Any Biochem Hypoglycemia <70 (24-72h, excl hyperK rescue)",insulin,home_insulin,80165,0.2996,-0.0047,0.6403,0.4193,0.1163,0.7546,0.006,0.1196,1.4214,1.5783
+MIMIC-IV,"7. KCl Replacement -> KDIGO Hyperkalemia >=5.5 (24-72h, excl ESRD)",potassium_chloride_replacement,"home_raas,home_k_sparing",68519,-0.158,-0.4782,0.1604,-0.1626,-0.4826,0.1561,0.316,-0.0046,1.6408,1.4584
