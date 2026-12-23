@@ -103,7 +103,12 @@
         "L63: emar_drugs <- dbGetQuery(con, emar_query)",
         "L64: dbDisconnect(con, shutdown=TRUE)"
       ],
-      "R/04_build_covariates.R::L331-L349": [
+      "R/04_build_covariates.R::L326-L350": [
+        "L326: ###############################################################################",
+        "L327: # 6. Vasopressors before/at t0",
+        "L328: ###############################################################################",
+        "L329: cat(\"\\n--- Step 6: Vasopressors ---\\n\")",
+        "L330: ",
         "L331: # Use prescriptions for simplicity (emar would be more accurate but slow)",
         "L332: con <- open_duck()",
         "L333: rx_path <- file.path(HOSP_DIR, \"prescriptions.csv.gz\")",
@@ -122,9 +127,46 @@
         "L346: \")",
         "L347: ",
         "L348: vaso_rx <- dbGetQuery(con, vaso_query)",
-        "L349: dbDisconnect(con, shutdown=TRUE)"
+        "L349: dbDisconnect(con, shutdown=TRUE)",
+        "L350: "
+      ],
+      "R/04_build_covariates.R::L413-L445": [
+        "L413: ###############################################################################",
+        "L414: # 8. Nephrotoxic co-exposures before/at t0",
+        "L415: ###############################################################################",
+        "L416: cat(\"\\n--- Step 8: Nephrotoxic co-exposures ---\\n\")",
+        "L417: ",
+        "L418: con <- open_duck()",
+        "L419: ",
+        "L420: nephrotox_query <- paste0(\"",
+        "L421:   SELECT subject_id, hadm_id, starttime, stoptime, drug",
+        "L422:   FROM read_csv_auto('\", rx_path, \"', compression='gzip')",
+        "L423:   WHERE hadm_id IN (\", hadm_list, \")",
+        "L424:     AND (",
+        "L425:       UPPER(drug) LIKE '%VANCOMYCIN%'",
+        "L426:       OR UPPER(drug) LIKE '%GENTAMICIN%'",
+        "L427:       OR UPPER(drug) LIKE '%TOBRAMYCIN%'",
+        "L428:       OR UPPER(drug) LIKE '%AMIKACIN%'",
+        "L429:       OR UPPER(drug) LIKE '%FUROSEMIDE%'",
+        "L430:       OR UPPER(drug) LIKE '%TORSEMIDE%'",
+        "L431:       OR UPPER(drug) LIKE '%BUMETANIDE%'",
+        "L432:       OR UPPER(drug) LIKE '%COLISTIN%'",
+        "L433:       OR UPPER(drug) LIKE '%POLYMYXIN%'",
+        "L434:       OR UPPER(drug) LIKE '%AMPHOTERICIN%'",
+        "L435:       OR UPPER(drug) LIKE '%CISPLATIN%'",
+        "L436:       OR UPPER(drug) LIKE '%CYCLOSPORINE%'",
+        "L437:       OR UPPER(drug) LIKE '%TACROLIMUS%'",
+        "L438:     )",
+        "L439: \")",
+        "L440: ",
+        "L441: nephrotox_rx <- dbGetQuery(con, nephrotox_query)",
+        "L442: dbDisconnect(con, shutdown=TRUE)",
+        "L443: ",
+        "L444: nephrotox_rx <- as.data.table(nephrotox_rx)",
+        "L445: nephrotox_rx[, starttime := as.POSIXct(starttime)]"
       ]
-    }
+    },
+    "provenance_scope": "Pinned immutable commit SHA / archive identifier, 64-char SHA-256 digests of the inspected primary medication-extraction files, untruncated keyword excerpts, and (for all five primary cited repositories) contiguous verbatim statement blocks. Full external third-party source trees are not redistributed locally."
   },
   "42401115": {
     "url": "https://github.com/lin199903/sertraline-escitalopram-ecg-safety",
@@ -277,7 +319,7 @@
         "L154: qt_drugs = prescriptions[prescriptions['drug'].str.contains(qt_pattern, case=False, na=False)].copy()",
         "L155: print(f\"  QT-prolonging drug prescriptions: {len(qt_drugs)}\")"
       ],
-      "GHP-D-26-00655_Code_v1.0.zip::analysis/python/10_table1_final.py::L85-L120": [
+      "GHP-D-26-00655_Code_v1.0.zip::analysis/python/10_table1_final.py::L85-L175": [
         "L85:         MAX(CASE WHEN q.med_pattern IS NOT NULL THEN 1 ELSE 0 END) AS qt_prolonging_at_baseline",
         "L86:     FROM outcomes_v3 o",
         "L87:     JOIN admissions a",
@@ -313,9 +355,64 @@
         "L117:     COALESCE(m.antipsychotic_at_baseline, 0) AS antipsychotic_at_baseline,",
         "L118:     COALESCE(m.qt_prolonging_at_baseline, 0) AS qt_prolonging_at_baseline,",
         "L119:     COALESCE(cyp.cyp2c19_inhibitor, 0) AS cyp2c19_inhibitor",
-        "L120: FROM outcomes_v3 o"
+        "L120: FROM outcomes_v3 o",
+        "L121: LEFT JOIN patients pt USING (subject_id)",
+        "L122: LEFT JOIN prior_dx p USING (subject_id, hadm_id)",
+        "L123: LEFT JOIN baseline_meds m USING (subject_id, hadm_id)",
+        "L124: LEFT JOIN cyp2c19_meds cyp USING (subject_id, hadm_id)",
+        "L125: \"\"\"",
+        "L126: auxiliary = con.execute(auxiliary_query).df()",
+        "L127: con.close()",
+        "L128: ",
+        "L129: df = df.merge(auxiliary, on=[\"subject_id\", \"hadm_id\"], how=\"left\")",
+        "L130: for col in [",
+        "L131:     \"prior_inpatient_cvd\",",
+        "L132:     \"prior_inpatient_arrhythmia\",",
+        "L133:     \"antipsychotic_at_baseline\",",
+        "L134:     \"qt_prolonging_at_baseline\",",
+        "L135:     \"cyp2c19_inhibitor\",",
+        "L136: ]:",
+        "L137:     df[col] = df[col].fillna(0).astype(int)",
+        "L138: ",
+        "L139: ",
+        "L140: def race_group(value: object) -> str:",
+        "L141:     race = str(value).upper()",
+        "L142:     if race.startswith(\"WHITE\"):",
+        "L143:         return \"White\"",
+        "L144:     if race.startswith(\"BLACK\"):",
+        "L145:         return \"Black/AA\"",
+        "L146:     if \"HISPANIC\" in race or \"LATINO\" in race or \"SOUTH AMERICAN\" in race:",
+        "L147:         return \"Hispanic/Latino\"",
+        "L148:     if race.startswith(\"ASIAN\"):",
+        "L149:         return \"Asian\"",
+        "L150:     return \"Other/Unknown\"",
+        "L151: ",
+        "L152: ",
+        "L153: df[\"race_group\"] = df[\"race\"].map(race_group)",
+        "L154: ",
+        "L155: ",
+        "L156: def admission_type_group(value: object) -> str:",
+        "L157:     admission_type = str(value).upper()",
+        "L158:     if \"OBSERVATION\" in admission_type:",
+        "L159:         return \"Observation\"",
+        "L160:     if \"ELECTIVE\" in admission_type or \"SURGICAL SAME DAY\" in admission_type:",
+        "L161:         return \"Elective/surgical\"",
+        "L162:     if \"EMER\" in admission_type or \"URGENT\" in admission_type:",
+        "L163:         return \"Emergency/urgent\"",
+        "L164:     return \"Other/unknown\"",
+        "L165: ",
+        "L166: ",
+        "L167: df[\"admission_type_group\"] = df[\"admission_type\"].map(admission_type_group)",
+        "L168: df[\"anchor_year_group\"] = df[\"anchor_year_group\"].fillna(\"Unknown\").astype(str)",
+        "L169: ",
+        "L170: df[\"gender_F\"] = (df[\"gender\"] == \"F\").astype(int)",
+        "L171: treatment = (df[\"exposure_group\"] == \"sertraline\").astype(int)",
+        "L172: ser = df[df[\"exposure_group\"] == \"sertraline\"].copy()",
+        "L173: comp = df[df[\"exposure_group\"] == \"citalopram_or_escitalopram\"].copy()",
+        "L174: ",
+        "L175: covariate_cols = ["
       ],
-      "GHP-D-26-00655_Code_v1.0.zip::analysis/python/21_expanded_ps_sensitivity.py::L108-L145": [
+      "GHP-D-26-00655_Code_v1.0.zip::analysis/python/21_expanded_ps_sensitivity.py::L108-L182": [
         "L108:             MAX(CASE WHEN q.med_pattern IS NOT NULL THEN 1 ELSE 0 END) AS qt_prolonging_at_baseline",
         "L109:         FROM outcomes_v3 o",
         "L110:         JOIN admissions a",
@@ -353,9 +450,47 @@
         "L142:     FROM outcomes_v3 o",
         "L143:     LEFT JOIN patients p",
         "L144:       ON p.subject_id = o.subject_id",
-        "L145:     LEFT JOIN prior_dx dx"
+        "L145:     LEFT JOIN prior_dx dx",
+        "L146:       ON dx.subject_id = o.subject_id AND dx.hadm_id = o.hadm_id",
+        "L147:     LEFT JOIN baseline_meds m",
+        "L148:       ON m.subject_id = o.subject_id AND m.hadm_id = o.hadm_id",
+        "L149:     LEFT JOIN cyp2c19_meds cyp",
+        "L150:       ON cyp.subject_id = o.subject_id AND cyp.hadm_id = o.hadm_id",
+        "L151:     \"\"\"",
+        "L152:     df = con.execute(query).df()",
+        "L153:     con.close()",
+        "L154:     return df",
+        "L155: ",
+        "L156: ",
+        "L157: def build_design_matrix(df: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:",
+        "L158:     x = pd.DataFrame(index=df.index)",
+        "L159:     for col in CORE_COVARS:",
+        "L160:         s = pd.to_numeric(df[col], errors=\"coerce\").replace(-1, np.nan)",
+        "L161:         x[col] = s.fillna(s.median())",
+        "L162:     x[\"gender_F\"] = (df[\"gender\"] == \"F\").astype(int)",
+        "L163:     for col in [",
+        "L164:         \"prior_inpatient_cvd\",",
+        "L165:         \"prior_inpatient_arrhythmia\",",
+        "L166:         \"antipsychotic_at_baseline\",",
+        "L167:         \"qt_prolonging_at_baseline\",",
+        "L168:         \"cyp2c19_inhibitor\",",
+        "L169:     ]:",
+        "L170:         x[col] = pd.to_numeric(df[col], errors=\"coerce\").fillna(0).astype(int)",
+        "L171:     x[\"race_group\"] = df[\"race\"].map(race_group)",
+        "L172:     x[\"admission_type\"] = df[\"admission_type\"].fillna(\"Unknown\").astype(str)",
+        "L173:     x[\"anchor_year_group\"] = df[\"anchor_year_group\"].fillna(\"Unknown\").astype(str)",
+        "L174:     x = pd.get_dummies(",
+        "L175:         x,",
+        "L176:         columns=[\"race_group\", \"admission_type\", \"anchor_year_group\"],",
+        "L177:         drop_first=True,",
+        "L178:         dtype=float,",
+        "L179:     )",
+        "L180:     return x, list(x.columns)",
+        "L181: ",
+        "L182: "
       ]
-    }
+    },
+    "provenance_scope": "Pinned immutable commit SHA / archive identifier, 64-char SHA-256 digests of the inspected primary medication-extraction files, untruncated keyword excerpts, and (for all five primary cited repositories) contiguous verbatim statement blocks. Full external third-party source trees are not redistributed locally."
   },
   "41651195": {
     "url": "https://github.com/wuhan9446-boop/SIMI",
@@ -412,7 +547,7 @@
       ]
     },
     "cited_statement_blocks": {
-      "MIMIC_AND_EICU_SQL::L250-L295": [
+      "MIMIC_AND_EICU_SQL::L250-L370": [
         "L250: -- Medication Administration Data_Beta Blockers",
         "L251: Betablocker AS",
         "L252: (SELECT DISTINCT(PRESCRIPTIONS.HADM_ID),",
@@ -458,9 +593,85 @@
         "L292:  \t\tMIMICIV_DERIVED.ICUSTAY_DETAIL AS ICU,",
         "L293: \t\tWORK.mimic_SIMI_subject AS SUBJECT",
         "L294: \t\tWHERE INPUT.STAY_ID = SUBJECT.STAY_ID",
-        "L295:  \t\tAND SUBJECT.STAY_ID = ICU.STAY_ID"
+        "L295:  \t\tAND SUBJECT.STAY_ID = ICU.STAY_ID",
+        "L296:  \t\tAND INPUT.STARTTIME >= ICU.ICU_INTIME",
+        "L297: \t \tAND INPUT.ITEMID in ('221653')",
+        "L298:  \t\tORDER BY INPUT.STAY_ID,INPUT.STARTTIME),",
+        "L299: -- Dopamine",
+        "L300: inputdopamine AS",
+        "L301: (SELECT DISTINCT ON (INPUT.STAY_ID) INPUT.STAY_ID,",
+        "L302:  \t\t1 AS FLAG,",
+        "L303: \t \tROUND(INPUT.AMOUNT::numeric,2) AS AMOUNT,",
+        "L304: \t \tINPUT.AMOUNTUOM AS UOM",
+        "L305: \t\tFROM MIMICIV_ICU.INPUTEVENTS AS INPUT,",
+        "L306:  \t\tMIMICIV_DERIVED.ICUSTAY_DETAIL AS ICU,",
+        "L307: \t\tWORK.mimic_SIMI_subject AS SUBJECT",
+        "L308: \t\tWHERE INPUT.STAY_ID = SUBJECT.STAY_ID",
+        "L309:  \t\tAND SUBJECT.STAY_ID = ICU.STAY_ID",
+        "L310:  \t\tAND INPUT.STARTTIME >= ICU.ICU_INTIME",
+        "L311: \t \tAND INPUT.ITEMID in ('221662')",
+        "L312:  \t\tORDER BY INPUT.STAY_ID,INPUT.STARTTIME),",
+        "L313: -- Adrenaline",
+        "L314: inputepinephrine AS",
+        "L315: (SELECT DISTINCT ON (INPUT.STAY_ID) INPUT.STAY_ID,",
+        "L316:  \t\t1 AS FLAG,",
+        "L317: \t \tROUND(INPUT.AMOUNT::numeric,2) AS AMOUNT,",
+        "L318: \t \tINPUT.AMOUNTUOM AS UOM",
+        "L319: \t\tFROM MIMICIV_ICU.INPUTEVENTS AS INPUT,",
+        "L320:  \t\tMIMICIV_DERIVED.ICUSTAY_DETAIL AS ICU,",
+        "L321: \t\tWORK.mimic_SIMI_subject AS SUBJECT",
+        "L322: \t\tWHERE INPUT.STAY_ID = SUBJECT.STAY_ID",
+        "L323:  \t\tAND SUBJECT.STAY_ID = ICU.STAY_ID",
+        "L324:  \t\tAND INPUT.STARTTIME >= ICU.ICU_INTIME",
+        "L325: \t \tAND INPUT.ITEMID in ('221289')",
+        "L326:  \t\tORDER BY INPUT.STAY_ID,INPUT.STARTTIME),",
+        "L327: -- Norepinephrine",
+        "L328: inputnorepinephrine AS",
+        "L329: (SELECT DISTINCT ON (INPUT.STAY_ID) INPUT.STAY_ID,",
+        "L330:  \t\t1 AS FLAG,",
+        "L331: \t \tROUND(INPUT.AMOUNT::numeric,2) AS AMOUNT,",
+        "L332: \t \tINPUT.AMOUNTUOM AS UOM",
+        "L333: \t\tFROM MIMICIV_ICU.INPUTEVENTS AS INPUT,",
+        "L334:  \t\tMIMICIV_DERIVED.ICUSTAY_DETAIL AS ICU,",
+        "L335: \t\tWORK.mimic_SIMI_subject AS SUBJECT",
+        "L336: \t\tWHERE INPUT.STAY_ID = SUBJECT.STAY_ID",
+        "L337:  \t\tAND SUBJECT.STAY_ID = ICU.STAY_ID",
+        "L338:  \t\tAND INPUT.STARTTIME >= ICU.ICU_INTIME",
+        "L339: \t \tAND INPUT.ITEMID in ('221906')",
+        "L340:  \t\tORDER BY INPUT.STAY_ID,INPUT.STARTTIME),",
+        "L341: -- Phenylephrine",
+        "L342: inputphenylephrine AS",
+        "L343: (SELECT DISTINCT ON (INPUT.STAY_ID) INPUT.STAY_ID,",
+        "L344:  \t\t1 AS FLAG,",
+        "L345: \t \tROUND(INPUT.AMOUNT::numeric,2) AS AMOUNT,",
+        "L346: \t \tINPUT.AMOUNTUOM AS UOM",
+        "L347: \t\tFROM MIMICIV_ICU.INPUTEVENTS AS INPUT,",
+        "L348:  \t\tMIMICIV_DERIVED.ICUSTAY_DETAIL AS ICU,",
+        "L349: \t\tWORK.mimic_SIMI_subject AS SUBJECT",
+        "L350: \t\tWHERE INPUT.STAY_ID = SUBJECT.STAY_ID",
+        "L351:  \t\tAND SUBJECT.STAY_ID = ICU.STAY_ID",
+        "L352:  \t\tAND INPUT.STARTTIME >= ICU.ICU_INTIME",
+        "L353: \t \tAND INPUT.ITEMID in ('221749')",
+        "L354:  \t\tORDER BY INPUT.STAY_ID,INPUT.STARTTIME),",
+        "L355: -- Milrinone",
+        "L356: inputmilrinone AS",
+        "L357: (SELECT DISTINCT ON (INPUT.STAY_ID) INPUT.STAY_ID,",
+        "L358:  \t\t1 AS FLAG,",
+        "L359: \t \tROUND(INPUT.AMOUNT::numeric,2) AS AMOUNT,",
+        "L360: \t \tINPUT.AMOUNTUOM AS UOM",
+        "L361: \t\tFROM MIMICIV_ICU.INPUTEVENTS AS INPUT,",
+        "L362:  \t\tMIMICIV_DERIVED.ICUSTAY_DETAIL AS ICU,",
+        "L363: \t\tWORK.mimic_SIMI_subject AS SUBJECT",
+        "L364: \t\tWHERE INPUT.STAY_ID = SUBJECT.STAY_ID",
+        "L365:  \t\tAND SUBJECT.STAY_ID = ICU.STAY_ID",
+        "L366:  \t\tAND INPUT.STARTTIME >= ICU.ICU_INTIME",
+        "L367: \t \tAND INPUT.ITEMID in ('221986')",
+        "L368:  \t\tORDER BY INPUT.STAY_ID,INPUT.STARTTIME)",
+        "L369: SELECT DISTINCT(SUBJECT.SUBJECT_ID),SUBJECT.STAY_ID,SUBJECT.HADM_ID,",
+        "L370: inputdobutamine.FLAG AS inputdobutamine,inputdobutamine.AMOUNT AS inputdobutamine_AMOUNT,inputdobutamine.UOM AS inputdobutamine_UOM,"
       ]
-    }
+    },
+    "provenance_scope": "Pinned immutable commit SHA / archive identifier, 64-char SHA-256 digests of the inspected primary medication-extraction files, untruncated keyword excerpts, and (for all five primary cited repositories) contiguous verbatim statement blocks. Full external third-party source trees are not redistributed locally."
   },
   "42878671": {
     "url": "https://github.com/iupui-soic/amr_causal",
@@ -554,7 +765,8 @@
         "L4409:     \"We computed E-values (VanderWeele and Ding, 2017) for all 20 drug-site pairs. The median E-value was 3.53, and 19 of 20 pairs had E-values \\u2265 2.0, indicating that implausibly strong unmeasured confounding would be required to explain away our findings. The fluoroquinolone primary estimate at MGB had an E-value of 2.27; carbapenem, glycopeptide, and ESP estimates ranged from 3.74 to 4.68. We have added a formal E-value paragraph to the Sensitivity Analysis section and an E-value table to the Supplement.\\n\",",
         "L4412:     \"We re-estimated all primary models using 30-, 60-, 90-, 180-, and 365-day lookback periods at MGB and Stanford. Effect estimates decreased monotonically with window length at both sites (MGB FQ: +17.1 pp at 30 days to +11.7 pp at 365 days), consistent with diminishing selective pressure from more temporally distant exposures. MIMIC-IV window sensitivity was not conducted, as a pharmacy records diagnostic (see Reviewer 4) revealed that 87.3% of MIMIC treatment labels are not time-anchored. We have added a window sensitivity figure and updated the Methods section accordingly.\\n\","
       ]
-    }
+    },
+    "provenance_scope": "Pinned immutable commit SHA / archive identifier, 64-char SHA-256 digests of the inspected primary medication-extraction files, untruncated keyword excerpts, and (for all five primary cited repositories) contiguous verbatim statement blocks. Full external third-party source trees are not redistributed locally."
   },
   "43198893": {
     "url": "https://github.com/zhuiguangzhe2003/SynGSA-Rec-Code",
@@ -641,7 +853,8 @@
         "L476:             lambda x: inputevents_unit(x.subject_id.unique()[0], x)"
       ],
       "OverWrite_sample_dataset.py": []
-    }
+    },
+    "provenance_scope": "Pinned immutable commit SHA / archive identifier, 64-char SHA-256 digests of the inspected primary medication-extraction files, untruncated keyword excerpts, and (for all five primary cited repositories) contiguous verbatim statement blocks. Full external third-party source trees are not redistributed locally."
   },
   "40679883": {
     "url": "https://github.com/SCUT-CCNL/RaVSNet",
@@ -689,7 +902,8 @@
         "L453:     \"med_file = '/home/heyichen/dataset/mimiciv/prescriptions.csv'\\n\","
       ]
     },
-    "third_party_author_code_note": "All excerpts in source_excerpts are verbatim lines from the external upstream repository SCUT-CCNL/RaVSNet; '/home/heyichen/dataset/mimiciv/prescriptions.csv' at L453 is the third-party authors' own notebook path confirming prescriptions.csv usage, not a local workspace path."
+    "third_party_author_code_note": "All excerpts in source_excerpts are verbatim lines from the external upstream repository SCUT-CCNL/RaVSNet; '/home/heyichen/dataset/mimiciv/prescriptions.csv' at L453 is the third-party authors' own notebook path confirming prescriptions.csv usage, not a local workspace path.",
+    "provenance_scope": "Pinned immutable commit SHA / archive identifier, 64-char SHA-256 digests of the inspected primary medication-extraction files, untruncated keyword excerpts, and (for all five primary cited repositories) contiguous verbatim statement blocks. Full external third-party source trees are not redistributed locally."
   },
   "39348248": {
     "url": "https://github.com/junjzhang7/CRec",
@@ -727,7 +941,8 @@
         "L25:             tables=[\"DIAGNOSES_ICD\", \"PROCEDURES_ICD\", \"PRESCRIPTIONS\"],",
         "L35:             tables=[\"diagnoses_icd\", \"procedures_icd\", \"prescriptions\"],"
       ]
-    }
+    },
+    "provenance_scope": "Pinned immutable commit SHA / archive identifier, 64-char SHA-256 digests of the inspected primary medication-extraction files, untruncated keyword excerpts, and (for all five primary cited repositories) contiguous verbatim statement blocks. Full external third-party source trees are not redistributed locally."
   },
   "42887216": {
     "url": "https://github.com/sd7782do-sketch/post-norepinephrine-fluid-mimiciv",
@@ -763,7 +978,8 @@
         "L230:     p.anchor_age+date_part('year',a.admittime)-p.anchor_year AS age",
         "L279:     (2,'Adults age >=18',(SELECT count(*) FROM icustays i JOIN patients p USING(subject_id) WHERE p.anchor_age+date_part('year',i.intime)-p.anchor_year>=18)),"
       ]
-    }
+    },
+    "provenance_scope": "Pinned immutable commit SHA / archive identifier, 64-char SHA-256 digests of the inspected primary medication-extraction files, untruncated keyword excerpts, and (for all five primary cited repositories) contiguous verbatim statement blocks. Full external third-party source trees are not redistributed locally."
   },
   "40163946": {
     "url": "https://github.com/joamats/mit-tmle-sepsis",
@@ -811,7 +1027,8 @@
         "L330: FROM  `physionet-data.mimiciv_icu.inputevents` ce",
         "L346:   FROM  `physionet-data.mimiciv_icu.inputevents` cee"
       ]
-    }
+    },
+    "provenance_scope": "Pinned immutable commit SHA / archive identifier, 64-char SHA-256 digests of the inspected primary medication-extraction files, untruncated keyword excerpts, and (for all five primary cited repositories) contiguous verbatim statement blocks. Full external third-party source trees are not redistributed locally."
   },
   "42578996": {
     "url": "https://github.com/nakashimatakaya/vasopressin-timing-target-trial-emulation",
@@ -855,7 +1072,8 @@
         "L101: The synthetic denominator model represents the covariate domains used in the",
         "L148:   by synthetic database source, with robust standard errors clustered by"
       ]
-    }
+    },
+    "provenance_scope": "Pinned immutable commit SHA / archive identifier, 64-char SHA-256 digests of the inspected primary medication-extraction files, untruncated keyword excerpts, and (for all five primary cited repositories) contiguous verbatim statement blocks. Full external third-party source trees are not redistributed locally."
   },
   "42932196": {
     "url": "https://anonymous.4open.science/r/DeviCare-A44F",
@@ -937,7 +1155,8 @@
         "L254: ",
         "L255:         # parallel apply"
       ]
-    }
+    },
+    "provenance_scope": "Pinned immutable commit SHA / archive identifier, 64-char SHA-256 digests of the inspected primary medication-extraction files, untruncated keyword excerpts, and (for all five primary cited repositories) contiguous verbatim statement blocks. Full external third-party source trees are not redistributed locally."
   },
   "42816804": {
     "url": "https://doi.org/10.5281/zenodo.20771802",
@@ -1030,6 +1249,7 @@
         "L164:   FROM cohort c",
         "L165:   JOIN `physionet-data.mimiciv_3_1_icu.outputevents` oe ON c.stay_id = oe.stay_id"
       ]
-    }
+    },
+    "provenance_scope": "Pinned immutable commit SHA / archive identifier, 64-char SHA-256 digests of the inspected primary medication-extraction files, untruncated keyword excerpts, and (for all five primary cited repositories) contiguous verbatim statement blocks. Full external third-party source trees are not redistributed locally."
   }
 }
