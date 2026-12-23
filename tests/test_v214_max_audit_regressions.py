@@ -661,3 +661,92 @@ def test_codex_round2_counterexamples():
     assert gluc["m4_post_prior_unres_pct"] == pytest.approx(0.1)
     assert gluc["nw_post_track2a_unres_pct"] == pytest.approx(100.0)
     assert gluc["nw_post_prior_unres_pct"] == pytest.approx(0.0)
+
+
+def test_codex_round3_nwicu_csv_blank_string_id_and_xs_index(tmp_path):
+    coh = pd.DataFrame({"hadm_id": [1], "admittime": [pd.Timestamp("2020-01-01 00:00:00")]})
+
+    # 1) String-valued blank/whitespace pharmacy_id (["", "501"] and ["  ", "501"]) across MIMIC-IV & NWICU DataFrames
+    for db_type in ("mimic4", "nwicu"):
+        ev_lbl = "Administered" if db_type == "mimic4" else "Applied"
+        for bad_dt in ("BASE", "Medical Supplies", "Peritoneal Dialysis"):
+            rx_s = pd.DataFrame({
+                "hadm_id": [1],
+                "pharmacy_id": ["501"],
+                "starttime": [pd.Timestamp("2020-01-01 00:30:00")],
+                "stoptime": [pd.Timestamp("2020-01-02 00:00:00")],
+                "drug": ["Heparin"],
+                "drug_type": [bad_dt],
+                "route": ["IV"],
+            })
+            for blank_tok in ("", "  "):
+                em_s = pd.DataFrame({
+                    "hadm_id": [1, 1],
+                    "emar_id": ["E1", "E1"],
+                    "emar_seq": [1, 1],
+                    "charttime": [pd.Timestamp("2020-01-01 02:00:00")] * 2,
+                    "medication": ["Heparin", "Heparin"],
+                    "event_txt": [ev_lbl, ev_lbl],
+                    "route": ["IV", "IV"],
+                    "pharmacy_id": [blank_tok, "501"],
+                })
+                for em_ord in (em_s, em_s.iloc[::-1].reset_index(drop=True)):
+                    ev = Rx2MarEngine.from_dataframes(rx_s, em_ord, db_type=db_type).extract_events(coh, drugs=["heparin"], window=(-6, 24))
+                    assert (int(ev["is_verified_admin"].sum()) == 0) if not ev.empty else True
+
+    # 2) Compressed NWICU CSV backend retains emar_id, emar_seq & has_upstream_order and enforces duplicate-header quarantine!
+    nw_dir = tmp_path / "nwicu_dup_csv"
+    (nw_dir / "nw_hosp").mkdir(parents=True)
+    for bad_dt in ("BASE", "Medical Supplies", "Peritoneal Dialysis"):
+        rx_csv = pd.DataFrame({
+            "hadm_id": [1],
+            "pharmacy_id": [501],
+            "starttime": ["2020-01-01 00:30:00"],
+            "stoptime": ["2020-01-02 00:00:00"],
+            "drug": ["Heparin"],
+            "route": ["IV"],
+            "drug_type": [bad_dt],
+            "prod_strength": [""],
+            "dose_val_rx": [np.nan],
+            "dose_unit_rx": [""],
+        })
+        rx_csv.to_csv(nw_dir / "nw_hosp" / "prescriptions.csv.gz", index=False, compression="gzip")
+
+        for pids in ([np.nan, 501], [501, np.nan], [501, 999], [999, 501]):
+            em_csv = pd.DataFrame({
+                "hadm_id": [1, 1],
+                "emar_id": ["E1", "E1"],
+                "emar_seq": [1, 1],
+                "charttime": ["2020-01-01 02:00:00", "2020-01-01 02:00:00"],
+                "medication": ["Heparin", "Heparin"],
+                "event_txt": ["Applied", "Applied"],
+                "pharmacy_id": pids,
+            })
+            em_csv.to_csv(nw_dir / "nw_hosp" / "emar.csv.gz", index=False, compression="gzip")
+            ev = connect_nwicu(nw_dir).extract_events(coh, drugs=["heparin"], window=(-6, 24))
+            assert (int(ev["is_verified_admin"].sum()) == 0) if not ev.empty else True
+
+    # Conflicting has_upstream_order in NWICU CSV -> quarantined (0 administrations in both orders)
+    pd.DataFrame(columns=["hadm_id", "pharmacy_id", "starttime", "stoptime", "drug", "route", "drug_type", "prod_strength", "dose_val_rx", "dose_unit_rx"]).to_csv(
+        nw_dir / "nw_hosp" / "prescriptions.csv.gz", index=False, compression="gzip"
+    )
+    for ups in ([True, False], [False, True]):
+        em_up_csv = pd.DataFrame({
+            "hadm_id": [1, 1],
+            "emar_id": ["E2", "E2"],
+            "emar_seq": [1, 1],
+            "charttime": ["2020-01-01 02:00:00", "2020-01-01 02:00:00"],
+            "medication": ["Heparin", "Heparin"],
+            "event_txt": ["Applied", "Applied"],
+            "pharmacy_id": [np.nan, np.nan],
+            "has_upstream_order": ups,
+        })
+        em_up_csv.to_csv(nw_dir / "nw_hosp" / "emar.csv.gz", index=False, compression="gzip")
+        ev = connect_nwicu(nw_dir).extract_events(coh, drugs=["heparin"], window=(-6, 24))
+        assert ev.empty
+
+    # 3) Misaligned pandas DataFrame/Series index on X_s rejected in run_clustered_residual_diagnostic
+    s_idx = pd.Series([0, 1, 0, 1], index=[0, 1, 2, 3])
+    X_rev = pd.DataFrame({"x": [1.0, 2.0, 3.0, 4.0]}, index=[3, 2, 1, 0])
+    with pytest.raises(ValueError):
+        run_clustered_residual_diagnostic(s_idx, s_idx, s_idx, X_rev, s_idx)

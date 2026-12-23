@@ -1340,10 +1340,15 @@ class Rx2MarEngine:
         rx_link_all = pd.concat(rx_link_chunks, ignore_index=True) if rx_link_chunks else pd.DataFrame()
 
         allowed_evt = ({"Applied", "Confirmed"} if include_nwicu_confirmed else {"Applied"}) | set(self.ont.nwicu_not_given)
+        _nwicu_em_cols = {
+            "hadm_id", "emar_id", "emar_seq", "charttime", "medication", "event_txt",
+            "pharmacy_id", "route", "product_description", "administration_type",
+            "dose_given", "dose_given_unit", "has_upstream_order",
+        }
         em_chunks = []
         for ch in pd.read_csv(
             em_path,
-            usecols=["hadm_id", "charttime", "medication", "event_txt", "pharmacy_id"],
+            usecols=lambda c: c in _nwicu_em_cols,
             chunksize=500_000,
             low_memory=False,
         ):
@@ -1529,19 +1534,23 @@ class Rx2MarEngine:
                                     ph_nonnull = grp["pharmacy_id"].dropna()
                                     if not ph_nonnull.empty:
                                         norm_ph = set()
+                                        nonblank_ph_vals = []
                                         for pv in ph_nonnull.tolist():
                                             if isinstance(pv, (int, np.integer)):
                                                 norm_ph.add(str(int(pv)))
+                                                nonblank_ph_vals.append(pv)
                                             elif isinstance(pv, (float, np.floating)) and np.isfinite(pv) and float(pv).is_integer():
                                                 norm_ph.add(str(int(pv)))
+                                                nonblank_ph_vals.append(pv)
                                             else:
                                                 s_pv = str(pv).strip()
                                                 if s_pv:
                                                     norm_ph.add(s_pv)
+                                                    nonblank_ph_vals.append(s_pv if isinstance(pv, str) else pv)
                                         if len(norm_ph) > 1:
                                             ph_conflict = True
                                         elif len(norm_ph) == 1:
-                                            sole_ph_val = ph_nonnull.iloc[0]
+                                            sole_ph_val = nonblank_ph_vals[0]
                                             has_sole_ph = True
                                 if ph_conflict:
                                     continue
@@ -2223,7 +2232,7 @@ def run_clustered_residual_diagnostic(
       - Strict separation of `aug_cluster_joint_2df_p` vs `aug_cluster_reduced_1cell_p`
     """
     from .episodes import _to_strict_bool, _validate_aligned_series, _validate_equal_length
-    _validate_aligned_series(y=y, rx_s=rx_s, ad_s=ad_s, cl_g=cl_g)
+    _validate_aligned_series(y=y, rx_s=rx_s, ad_s=ad_s, X_s=X_s, cl_g=cl_g)
     y = _to_strict_bool(y, "y").astype(float)
     rx_s = _to_strict_bool(rx_s, "rx_s").astype(int)
     ad_s = _to_strict_bool(ad_s, "ad_s").astype(int)
