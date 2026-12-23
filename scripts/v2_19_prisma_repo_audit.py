@@ -13,7 +13,7 @@ import urllib.request
 from pathlib import Path
 import pandas as pd
 
-OUT_DIR = Path(r"G:\LLM study New\rx2mar\outputs\replication_v2")
+OUT_DIR = Path(os.environ.get("RX2MAR_ROOT", Path(__file__).resolve().parents[1])) / "outputs/replication_v2"
 CLONE_DIR = OUT_DIR / "cloned_repos"
 CLONE_DIR.mkdir(parents=True, exist_ok=True)
 

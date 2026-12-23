@@ -4,6 +4,7 @@ Literature Audit v2.0 — Stage 3A (Fast Full-Text JATS XML + Author GitHub Audi
 """
 
 from __future__ import annotations
+import os
 
 import io
 import json
@@ -22,7 +23,7 @@ import openpyxl
 import pandas as pd
 from sklearn.metrics import cohen_kappa_score
 
-OUT = Path(r"G:\LLM study New\rx2mar\outputs\literature_v2")
+OUT = Path(os.environ.get("RX2MAR_ROOT", Path(__file__).resolve().parents[1])) / "outputs/literature_v2"
 HEADERS = {"User-Agent": "rx2mar-audit/2.0 (academic systematic review)"}
 
 

@@ -17,6 +17,7 @@ Outputs:
      ready for bilingual monograph & L4 clinical ambiguity annotation!)
 """
 from __future__ import annotations
+import os
 
 import sys
 import time
@@ -35,7 +36,7 @@ from rx2mar.episodes import compute_active_order_flag
 WH = ROOT / "outputs" / "warehouse_v2"
 OUT = ROOT / "outputs" / "tables_v2"
 OUT.mkdir(parents=True, exist_ok=True)
-NW_DIR = Path(r"G:\northwestern-icu-nwicu-database-0.1.0\northwestern-icu-nwicu-database-0.1.0\data")
+NW_DIR = Path(os.environ.get("NWICU_DATA_DIR", "data/nwicu"))
 ONT = DrugOntologyV2.from_file(ROOT / "configs" / "drug_ontology_v2.json")
 
 

@@ -13,13 +13,14 @@ Design guarantees (Protocol v2.3 — verified by automated mutation test `tests/
   4. Calibrated empirical wording enforced via automated assertion against banned hype terms and literal NaN.
 """
 from __future__ import annotations
+import os
 
 from pathlib import Path
 import re
 import pandas as pd
 import numpy as np
 
-ROOT = Path(r"G:\LLM study New\rx2mar")
+ROOT = Path(os.environ.get("RX2MAR_ROOT", Path(__file__).resolve().parents[1]))
 OUT = ROOT / "outputs" / "replication_v2"
 
 BANNED_TERMS = [

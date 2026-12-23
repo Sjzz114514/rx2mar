@@ -30,6 +30,7 @@ Closes 3/3 (100%) of all `NR-3` papers discovered in the 1,142-article PMC censu
            admitted by the author's negative-filter logic!
 """
 from __future__ import annotations
+import os
 
 import re
 import sys
@@ -43,15 +44,15 @@ from statsmodels.duration.hazard_regression import PHReg
 
 warnings.filterwarnings("ignore")
 
-ROOT = Path(r"G:\LLM study New\rx2mar")
+ROOT = Path(os.environ.get("RX2MAR_ROOT", Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(ROOT / "src"))
 from rx2mar.ontology import DrugOntologyV2, classify_clinical_role
 
 OUT_DIR = ROOT / "outputs" / "replication_v2"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 ONT = DrugOntologyV2.from_file(ROOT / "configs" / "drug_ontology_v2.json")
-NW_HOSP = Path(r"G:\northwestern-icu-nwicu-database-0.1.0\northwestern-icu-nwicu-database-0.1.0\data\nw_hosp")
-NW_ICU = Path(r"G:\northwestern-icu-nwicu-database-0.1.0\northwestern-icu-nwicu-database-0.1.0\data\nw_icu")
+NW_HOSP = Path(os.environ.get("NWICU_HOSP_DIR", "data/nwicu/nw_hosp"))
+NW_ICU = Path(os.environ.get("NWICU_ICU_DIR", "data/nwicu/nw_icu"))
 
 # ---- NR-3② NWICU Exact Verbatim Patterns (`code/r9.py` L45-86) ----
 ICU_UNITS_NW = {"ICU", "MICU", "NSICU", "CICU", "CCU", "SICU", "CTICU", "ICU OVERFLOW"}

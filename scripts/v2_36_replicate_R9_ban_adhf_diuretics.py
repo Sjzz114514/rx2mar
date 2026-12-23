@@ -25,6 +25,7 @@ Verbatim SQL translation (`sql/01`..`09`):
           3. BAN-ADHF Score AUROC (Diuretic Resistance) & Spearman rho (Diuretic Efficiency) with `B=1,000` paired `subject_id` cluster bootstrap!
 """
 from __future__ import annotations
+import os
 
 import re
 import sys
@@ -39,7 +40,7 @@ from sklearn.metrics import roc_auc_score, cohen_kappa_score
 
 warnings.filterwarnings("ignore")
 
-ROOT = Path(r"G:\LLM study New\rx2mar")
+ROOT = Path(os.environ.get("RX2MAR_ROOT", Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(ROOT / "src"))
 from rx2mar.ontology import DrugOntologyV2, classify_clinical_role, resolve_route_category
 

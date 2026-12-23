@@ -12,6 +12,7 @@ v2.0 Unbiased Pan-Drug Panorama Sweep (Data-Driven, Zero Pre-Classification!)
 """
 
 from __future__ import annotations
+import os
 
 import json
 import re
@@ -23,9 +24,9 @@ import pandas as pd
 import psycopg2
 from scipy import stats
 
-OUT = Path(r"G:\LLM study New\rx2mar\outputs\v2_panorama")
+OUT = Path(os.environ.get("RX2MAR_ROOT", Path(__file__).resolve().parents[1])) / "outputs/v2_panorama"
 OUT.mkdir(parents=True, exist_ok=True)
-NW_DIR = Path(r"G:\northwestern-icu-nwicu-database-0.1.0\northwestern-icu-nwicu-database-0.1.0\data")
+NW_DIR = Path(os.environ.get("NWICU_DATA_DIR", "data/nwicu"))
 
 # Strict confirmed administration event_txt in MIMIC-IV (excluding Flushed, Assessed, Confirmed-only noise, Stopped, Removed)
 MIMIC_GIVEN_EVENTS = (

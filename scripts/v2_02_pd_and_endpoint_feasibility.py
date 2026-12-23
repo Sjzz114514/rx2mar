@@ -10,6 +10,7 @@ Tests BOTH MIMIC-IV (TRUE adm_yr_lo >= 2017, N=152,395) AND NWICU (N=56,542) wit
 """
 
 from __future__ import annotations
+import os
 
 import time
 from pathlib import Path
@@ -19,9 +20,9 @@ import pandas as pd
 import psycopg2
 from scipy import stats
 
-OUT = Path(r"G:\LLM study New\rx2mar\outputs\v2_panorama")
+OUT = Path(os.environ.get("RX2MAR_ROOT", Path(__file__).resolve().parents[1])) / "outputs/v2_panorama"
 OUT.mkdir(parents=True, exist_ok=True)
-NW_DIR = Path(r"G:\northwestern-icu-nwicu-database-0.1.0\northwestern-icu-nwicu-database-0.1.0\data")
+NW_DIR = Path(os.environ.get("NWICU_DATA_DIR", "data/nwicu"))
 
 MIMIC_GIVEN = (
     "Administered", "Started", "Applied", "Delayed Administered",

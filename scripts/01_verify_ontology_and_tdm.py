@@ -4,6 +4,8 @@ ALL MIMIC-IV tables (prescriptions, emar, icu.inputevents, ed.pyxis) AND NWICU
 (prescriptions, emar), plus enumerate ALL Therapeutic Drug Monitoring (TDM) &
 pharmacodynamic blood lab itemids and real non-null sample counts in both DBs!
 """
+import os
+from pathlib import Path
 import time
 import json
 import re
@@ -11,8 +13,8 @@ import psycopg2
 import pandas as pd
 
 t0 = time.time()
-ONTOLOGY_PATH = r"G:\LLM study New\rx2mar\configs\drug_ontology.json"
-NWICU_HOSP = r"G:\northwestern-icu-nwicu-database-0.1.0\northwestern-icu-nwicu-database-0.1.0\data\nw_hosp"
+ONTOLOGY_PATH = str(Path(os.environ.get("RX2MAR_ROOT", Path(__file__).resolve().parents[1])) / "configs/drug_ontology.json")
+NWICU_HOSP = os.environ.get("NWICU_HOSP_DIR", "data/nwicu/nw_hosp")
 
 with open(ONTOLOGY_PATH, "r", encoding="utf-8") as f:
     ont = json.load(f)

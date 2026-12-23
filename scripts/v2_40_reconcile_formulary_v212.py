@@ -11,6 +11,7 @@ Unifies:
   - Archives superseded v2.1.1 719-row files to `outputs/tables_v2/archive_v211/` so active `tables_v2/` has zero stale Pending_User_Signoff artifacts.
 """
 from __future__ import annotations
+import os
 
 import hashlib
 from io import StringIO
@@ -22,7 +23,7 @@ import numpy as np
 import pandas as pd
 import psycopg2
 
-ROOT = Path(r"G:\LLM study New\rx2mar")
+ROOT = Path(os.environ.get("RX2MAR_ROOT", Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(ROOT / "src"))
 from rx2mar.ontology import DrugOntologyV2, INPATIENT_PAR_UNSPEC_CLINICAL_PRIOR, clean_formulary_token
 

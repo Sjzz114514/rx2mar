@@ -4,13 +4,14 @@ Compare Independent Coder #1 vs Independent Coder #2 (GPT-6.2-Sol) across all 10
 evidence packets, compute exact Cohen's kappa on every coded dimension, list all disagreements
 for consensus adjudication, and output the final publication-ready summary tables.
 """
+import os
 
 import json, re
 from pathlib import Path
 import pandas as pd
 from sklearn.metrics import cohen_kappa_score
 
-OUT = Path(r"G:\LLM study New\rx2mar\outputs\literature_v2")
+OUT = Path(os.environ.get("RX2MAR_ROOT", Path(__file__).resolve().parents[1])) / "outputs/literature_v2"
 
 
 def load_json_clean(p: Path):

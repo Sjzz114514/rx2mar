@@ -50,13 +50,13 @@ from statsmodels.duration.hazard_regression import PHReg
 
 warnings.filterwarnings("ignore")
 
-ROOT = Path(r"G:\LLM study New\rx2mar")
+ROOT = Path(os.environ.get("RX2MAR_ROOT", Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(ROOT / "src"))
 from rx2mar.ontology import DrugOntologyV2, classify_clinical_role
 
 OUT_DIR = ROOT / "outputs" / "replication_v2"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
-ECG_CSV = Path(r"G:\mimic-iv-ecg\machine_measurements.csv")
+ECG_CSV = Path(os.environ.get("MIMIC_ECG_CSV", "data/mimic-iv-ecg/machine_measurements.csv"))
 ONT = DrugOntologyV2.from_file(ROOT / "configs" / "drug_ontology_v2.json")
 
 # Frozen Independent Arm B 10-action whitelist (P0-G repaired: exact match to frozen protocol, NO Confirmed/Infusion Reconciliation!)

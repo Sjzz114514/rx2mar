@@ -28,6 +28,7 @@ Protocol v1.3 P0/P1 Fidelity Repairs Applied:
        paired subject-cluster bootstrap logging valid/failed iterations.
 """
 from __future__ import annotations
+import os
 
 import sys
 import time
@@ -42,14 +43,14 @@ from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 warnings.filterwarnings("ignore")
 
-ROOT = Path(r"G:\LLM study New\rx2mar")
+ROOT = Path(os.environ.get("RX2MAR_ROOT", Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(ROOT / "src"))
 from rx2mar.ontology import DrugOntologyV2, classify_clinical_role
 
 OUT_DIR = ROOT / "outputs" / "replication_v2"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 ONT = DrugOntologyV2.from_file(ROOT / "configs" / "drug_ontology_v2.json")
-NW_DIR = Path(r"G:\northwestern-icu-nwicu-database-0.1.0\northwestern-icu-nwicu-database-0.1.0\data\nw_hosp")
+NW_DIR = Path(os.environ.get("NWICU_HOSP_DIR", "data/nwicu/nw_hosp"))
 
 ANTIPSYCHOTICS = [
     "chlorpromazine", "droperidol", "fluphenazine", "haloperidol", "loxapine",

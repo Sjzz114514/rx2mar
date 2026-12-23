@@ -6,6 +6,7 @@ random-seed queue order, then fetches remaining real supplementary files + autho
 """
 
 from __future__ import annotations
+import os
 
 import io
 import json
@@ -23,7 +24,7 @@ import fitz  # pymupdf
 import openpyxl
 import pandas as pd
 
-OUT = Path(r"G:\LLM study New\rx2mar\outputs\literature_v2")
+OUT = Path(os.environ.get("RX2MAR_ROOT", Path(__file__).resolve().parents[1])) / "outputs/literature_v2"
 HEADERS = {"User-Agent": "rx2mar-audit/2.0 (academic systematic review; mailto:research@rx2mar.org)"}
 
 TABLE_STRICT_PATTERNS = {

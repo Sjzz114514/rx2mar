@@ -6,6 +6,7 @@ reads exact 40-char Commit SHA directly from GitHub's ZIP comment (`zf.comment`)
 into `outputs/replication_v2/cloned_repos/`, and scans EVERY `.sql`/`.py`/`.R`/`.ipynb`/`.Rmd` file!
 """
 from __future__ import annotations
+import os
 
 import io
 import json
@@ -16,7 +17,7 @@ import zipfile
 from pathlib import Path
 import pandas as pd
 
-OUT_DIR = Path(r"G:\LLM study New\rx2mar\outputs\replication_v2")
+OUT_DIR = Path(os.environ.get("RX2MAR_ROOT", Path(__file__).resolve().parents[1])) / "outputs/replication_v2"
 CLONE_DIR = OUT_DIR / "cloned_repos"
 CLONE_DIR.mkdir(parents=True, exist_ok=True)
 

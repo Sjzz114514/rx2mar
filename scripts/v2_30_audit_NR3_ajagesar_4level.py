@@ -20,6 +20,7 @@ Protocol v1.3 Fidelity Repairs Applied:
      without claiming all Rx+ stays crossed >=120 mg.
 """
 from __future__ import annotations
+import os
 
 import sys
 import time
@@ -28,7 +29,7 @@ import numpy as np
 import pandas as pd
 import psycopg2
 
-ROOT = Path(r"G:\LLM study New\rx2mar")
+ROOT = Path(os.environ.get("RX2MAR_ROOT", Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(ROOT / "src"))
 from rx2mar.ontology import DrugOntologyV2, classify_clinical_role, resolve_route_category
 

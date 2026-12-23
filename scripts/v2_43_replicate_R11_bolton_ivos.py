@@ -81,6 +81,7 @@ Outputs (read-only against all certified v1.1-v2.3 files; writes ONLY `R11_PMC10
   - `R11_PMC10787786_bolton_paired_bootstrap.csv`
 """
 from __future__ import annotations
+import os
 
 import re as _re
 import sys
@@ -105,7 +106,7 @@ from sklearn.metrics import (
 
 warnings.filterwarnings("ignore")
 
-ROOT = Path(r"G:\LLM study New\rx2mar")
+ROOT = Path(os.environ.get("RX2MAR_ROOT", Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(ROOT / "src"))
 from rx2mar.ontology import DrugOntologyV2, classify_clinical_role  # Used solely by Arm C
 

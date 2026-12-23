@@ -13,6 +13,7 @@ Fixes EVERY verified NWICU audit finding:
   5. Accurately tags `has_icu_stay` (44.9% of eligible admissions) and `icu_before_24h`!
 """
 from __future__ import annotations
+import os
 
 import json
 import sys
@@ -28,7 +29,7 @@ from rx2mar.ontology import DrugOntologyV2, sanitize_lab_values, resolve_route_c
 from rx2mar.episodes import compute_active_order_flag
 from rx2mar.outcomes import compute_kdigo_creatinine_aki_decimal
 
-NW_DIR = Path(r"G:\northwestern-icu-nwicu-database-0.1.0\northwestern-icu-nwicu-database-0.1.0\data")
+NW_DIR = Path(os.environ.get("NWICU_DATA_DIR", "data/nwicu"))
 OUT_DIR = ROOT / "outputs" / "warehouse_v2"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 ONT = DrugOntologyV2.from_file(ROOT / "configs" / "drug_ontology_v2.json")

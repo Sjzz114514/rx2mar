@@ -2,12 +2,13 @@
 Extract exact published Methods + Results paragraphs (cohort N, exposed n, primary effect/metric,
 MIMIC-IV version, study years) from NCBI PMC XML + local unpacked file tree for R1-R8 (plus NR-3 PMC12925864!).
 """
+import os
 import re
 import time
 import urllib.request
 from pathlib import Path
 
-OUT_DIR = Path(r"G:\LLM study New\rx2mar\outputs\replication_v2")
+OUT_DIR = Path(os.environ.get("RX2MAR_ROOT", Path(__file__).resolve().parents[1])) / "outputs/replication_v2"
 CLONE_DIR = OUT_DIR / "cloned_repos"
 
 TARGETS = [

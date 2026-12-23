@@ -10,6 +10,7 @@ Step 1 (Amendment v1.3 Closure of P0-01 & P0-11):
      so EVERY Pillar 5 Arm C script imports `DrugOntologyV2` DIRECTLY from `src/rx2mar`!
 """
 from __future__ import annotations
+import os
 
 import hashlib
 import json
@@ -20,7 +21,7 @@ import urllib.request
 from pathlib import Path
 import pandas as pd
 
-ROOT = Path(r"G:\LLM study New\rx2mar")
+ROOT = Path(os.environ.get("RX2MAR_ROOT", Path(__file__).resolve().parents[1]))
 OUT_DIR = ROOT / "outputs" / "replication_v2"
 REPO_ROOT = OUT_DIR / "cloned_repos"
 LEDGER_PATH = OUT_DIR / "prisma_1142_complete_master_ledger.csv"

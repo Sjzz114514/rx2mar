@@ -2,14 +2,16 @@
 from __future__ import annotations
 
 import importlib.util
+import os
 import sys
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import pytest
 
-ROOT = Path(__file__).resolve().parents[1]
-SCRIPTS = ROOT / "scripts"
+ROOT = Path(os.environ.get("RX2MAR_ROOT", Path(__file__).resolve().parents[1]))
+SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 
 
 def _load(name: str, path: Path):
@@ -86,6 +88,8 @@ def test_np_round_parity_and_threshold_independence():
 
 
 def test_v24_scorecard_mutation_safeguards():
+    if not (ROOT / "outputs" / "replication_v2" / "PREREGISTERED_REPLICATION_PROTOCOL.md").exists():
+        pytest.skip("Archival Protocol v1.1-v2.4 build chain not bundled in streamlined public release (set RX2MAR_ROOT to archival workspace)")
     m45 = _load("v2_45_mod", SCRIPTS / "v2_45_build_v24_overlay_and_scorecard.py")
     # Only run if live v2.4 R11 CSVs exist with the updated schema
     gate_p = ROOT / "outputs" / "replication_v2" / "R11_PMC10787786_bolton_baseline_gate.csv"

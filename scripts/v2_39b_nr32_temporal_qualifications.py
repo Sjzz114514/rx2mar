@@ -5,6 +5,7 @@ local MIMIC-IV PostgreSQL and NWICU compressed source files, so `scripts/v2_38_b
 loads every affected-stay count dynamically with zero hardcoding (Protocol v2.3).
 """
 from __future__ import annotations
+import os
 
 from io import StringIO
 from pathlib import Path
@@ -14,9 +15,9 @@ import numpy as np
 import pandas as pd
 import psycopg2
 
-ROOT = Path(r"G:\LLM study New\rx2mar")
+ROOT = Path(os.environ.get("RX2MAR_ROOT", Path(__file__).resolve().parents[1]))
 OUT_DIR = ROOT / "outputs" / "replication_v2"
-NW_DIR = Path(r"G:\northwestern-icu-nwicu-database-0.1.0\northwestern-icu-nwicu-database-0.1.0\data")
+NW_DIR = Path(os.environ.get("NWICU_DATA_DIR", "data/nwicu"))
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(OUT_DIR / "cloned_repos" / "PMC13825851__klierto_ppi-famotidine-delirium" / "code"))
 

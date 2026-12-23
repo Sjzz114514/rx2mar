@@ -9,6 +9,7 @@ rx2mar v2.1.1 — P0 Reproducibility Fixes (Audited & Requested by Independent E
      (`table_s_vpt_cohort_entry_exit_characteristics.csv`).
 """
 from __future__ import annotations
+import os
 
 import json
 import time
@@ -20,7 +21,7 @@ import psycopg2
 ROOT = Path(__file__).resolve().parents[1]
 WH = ROOT / "outputs" / "warehouse_v2"
 OUT = ROOT / "outputs" / "tables_v2"
-NW_DIR = Path(r"G:\northwestern-icu-nwicu-database-0.1.0\northwestern-icu-nwicu-database-0.1.0\data\nw_hosp")
+NW_DIR = Path(os.environ.get("NWICU_HOSP_DIR", "data/nwicu/nw_hosp"))
 
 
 def compute_nwicu_and_mimic_forensics_live() -> pd.DataFrame:

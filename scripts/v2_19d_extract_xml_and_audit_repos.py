@@ -7,6 +7,7 @@ unlimited `git ls-remote` + `git clone --depth 1` to pin exact 40-char Commit SH
 every `.sql`/`.py`/`.R`/`.ipynb` file inside every author repository!
 """
 from __future__ import annotations
+import os
 
 import json
 import re
@@ -17,7 +18,7 @@ import pandas as pd
 
 from v2_19_prisma_repo_audit import audit_single_git_repo
 
-OUT_DIR = Path(r"G:\LLM study New\rx2mar\outputs\replication_v2")
+OUT_DIR = Path(os.environ.get("RX2MAR_ROOT", Path(__file__).resolve().parents[1])) / "outputs/replication_v2"
 
 REPO_RE = re.compile(
     r"https?://(?:www\.)?(?:github\.com|gitlab\.com|zenodo\.org|osf\.io)/[A-Za-z0-9_.\-]+(?:/[A-Za-z0-9_.\-]+)?",

@@ -19,6 +19,7 @@ Key methodological guarantees:
 """
 
 from __future__ import annotations
+import os
 
 import json
 import re
@@ -33,9 +34,9 @@ from sklearn.cluster import KMeans
 from sklearn.metrics import silhouette_score
 from sklearn.preprocessing import StandardScaler
 
-OUT = Path(r"G:\LLM study New\rx2mar\outputs\v2_formulary")
+OUT = Path(os.environ.get("RX2MAR_ROOT", Path(__file__).resolve().parents[1])) / "outputs/v2_formulary"
 OUT.mkdir(parents=True, exist_ok=True)
-NW_DIR = Path(r"G:\northwestern-icu-nwicu-database-0.1.0\northwestern-icu-nwicu-database-0.1.0\data")
+NW_DIR = Path(os.environ.get("NWICU_DATA_DIR", "data/nwicu"))
 
 MIMIC_GIVEN_EVENTS = (
     "Administered",

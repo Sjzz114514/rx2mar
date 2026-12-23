@@ -28,6 +28,7 @@ Protocol v1.3 P0/P1 Fidelity Repairs Applied:
      runs `B=1,000` paired `subject_id` cluster bootstrap with valid/failed counts, Brier contrasts, and Cohen's kappa!
 """
 from __future__ import annotations
+import os
 
 import sys
 import time
@@ -41,7 +42,7 @@ from sklearn.metrics import roc_auc_score, average_precision_score, brier_score_
 
 warnings.filterwarnings("ignore")
 
-ROOT = Path(r"G:\LLM study New\rx2mar")
+ROOT = Path(os.environ.get("RX2MAR_ROOT", Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(ROOT / "src"))
 from rx2mar.ontology import DrugOntologyV2, classify_clinical_role
 

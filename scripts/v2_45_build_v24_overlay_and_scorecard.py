@@ -25,6 +25,7 @@ Writes ONLY:
   - outputs/replication_v2/table_m3_p5_exact_meq_and_authoritative_benchmarks_v24.csv
 """
 from __future__ import annotations
+import os
 
 import argparse
 import hashlib
@@ -36,7 +37,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-ROOT = Path(r"G:\LLM study New\rx2mar")
+ROOT = Path(os.environ.get("RX2MAR_ROOT", Path(__file__).resolve().parents[1]))
 REP = ROOT / "outputs" / "replication_v2"
 AUD = REP / "v24_repo_completeness_audit"
 

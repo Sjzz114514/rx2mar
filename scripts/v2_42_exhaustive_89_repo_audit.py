@@ -16,6 +16,7 @@ Checks every blind spot identified in v2_19d / v2_19e:
      outputs/replication_v2/v24_repo_completeness_audit/.
 """
 from __future__ import annotations
+import os
 
 import html
 import io
@@ -29,7 +30,7 @@ import zipfile
 from pathlib import Path
 import pandas as pd
 
-ROOT = Path(r"G:\LLM study New\rx2mar")
+ROOT = Path(os.environ.get("RX2MAR_ROOT", Path(__file__).resolve().parents[1]))
 REP_DIR = ROOT / "outputs" / "replication_v2"
 CLONE_DIR = REP_DIR / "cloned_repos"
 AUDIT_DIR = REP_DIR / "v24_repo_completeness_audit"

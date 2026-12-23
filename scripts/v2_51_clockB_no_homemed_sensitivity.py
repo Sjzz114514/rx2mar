@@ -8,13 +8,14 @@ Strictly additive; does NOT overwrite any locked or primary tables.
 Exports: outputs/tables_v2/table_s_clockB_no_homemed_sensitivity.csv
 """
 from __future__ import annotations
+import os
 
 import sys
 import time
 from pathlib import Path
 import pandas as pd
 
-ROOT = Path(r"G:\LLM study New\rx2mar")
+ROOT = Path(os.environ.get("RX2MAR_ROOT", Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(ROOT / "scripts"))
 from v2_13_pillar3_clockB_distortion_and_competing import paired_landmark_distortion  # noqa: E402
 

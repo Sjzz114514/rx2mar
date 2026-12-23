@@ -26,6 +26,7 @@ Protocol v1.3 P0/P1 Fidelity Repairs Applied:
      fixed-cross-fitted influence-score bootstrap with explicit valid/failed draw logging.
 """
 from __future__ import annotations
+import os
 
 import sys
 import time
@@ -41,7 +42,7 @@ from sklearn.model_selection import KFold
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
-ROOT = Path(r"G:\LLM study New\rx2mar")
+ROOT = Path(os.environ.get("RX2MAR_ROOT", Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(ROOT / "src"))
 from rx2mar.ontology import DrugOntologyV2, classify_clinical_role, resolve_route_category
 

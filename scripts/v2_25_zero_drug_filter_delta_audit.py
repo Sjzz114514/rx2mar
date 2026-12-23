@@ -5,6 +5,7 @@ Pillar 5 Search Recall Audit & Zero-Drug-Filter Exhaustive Recovery:
      with ALL major code-hosting platforms (`github/gitlab/zenodo/osf/figshare/bitbucket/codeocean`).
   3. Pulls metadata + abstracts for EVERY newly recovered PMCID (`exhaustive - old_655`) + the 12 paywalled PubMed hits!
 """
+import os
 import json
 import re
 import time
@@ -14,7 +15,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 import pandas as pd
 
-OUT_DIR = Path(r"G:\LLM study New\rx2mar\outputs\replication_v2")
+OUT_DIR = Path(os.environ.get("RX2MAR_ROOT", Path(__file__).resolve().parents[1])) / "outputs/replication_v2"
 
 
 def ncbi_esearch(db: str, q: str, retmax: int = 5000):
@@ -72,7 +73,7 @@ for s in range(0, len(new_nums), 150):
     time.sleep(0.35)
 
 # Fill abstracts from local 4,597-paper EPMC cache first!
-epmc_cache = pd.read_parquet(r"G:\LLM study New\rx2mar\outputs\literature_v2\epmc_mimic4_oa_universe_2023_2026.parquet")
+epmc_cache = pd.read_parquet(str(Path(os.environ.get("RX2MAR_ROOT", Path(__file__).resolve().parents[1])) / "outputs/literature_v2/epmc_mimic4_oa_universe_2023_2026.parquet"))
 abs_cache = dict(zip(epmc_cache["pmcid"].astype(str), epmc_cache["abstract"].fillna("").astype(str)))
 hit_c = 0
 miss_pmids = []

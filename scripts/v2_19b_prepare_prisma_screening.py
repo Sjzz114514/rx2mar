@@ -8,13 +8,14 @@ Strictly follows PREREGISTERED_REPLICATION_PROTOCOL.md:
     of a pure mortality/sepsis/waveform/CXR/LLM paper) are logged explicitly as `EXCL_INCIDENTAL_NON_DRUG_TA` (with 100% audit trail).
 """
 from __future__ import annotations
+import os
 
 import json
 import re
 from pathlib import Path
 import pandas as pd
 
-OUT_DIR = Path(r"G:\LLM study New\rx2mar\outputs\replication_v2")
+OUT_DIR = Path(os.environ.get("RX2MAR_ROOT", Path(__file__).resolve().parents[1])) / "outputs/replication_v2"
 
 DRUG_TA_RE = re.compile(
     r"\b("
@@ -49,8 +50,8 @@ def main():
     print(f"Loaded {len(df)} unique PMC open-code articles.", flush=True)
 
     # Also cross-check our existing flagship_author_repos_audit.csv & dual_coded_100_full.csv to make sure NONE are missing
-    flag_df = pd.read_csv(r"G:\LLM study New\rx2mar\outputs\literature_v2\flagship_author_repos_audit.csv")
-    d100_df = pd.read_csv(r"G:\LLM study New\rx2mar\outputs\literature_v2\dual_coded_100_full.csv")
+    flag_df = pd.read_csv(str(Path(os.environ.get("RX2MAR_ROOT", Path(__file__).resolve().parents[1])) / "outputs/literature_v2/flagship_author_repos_audit.csv"))
+    d100_df = pd.read_csv(str(Path(os.environ.get("RX2MAR_ROOT", Path(__file__).resolve().parents[1])) / "outputs/literature_v2/dual_coded_100_full.csv"))
     known_pmc = set(df["pmcid"].astype(str))
     flag_pmc = [m.group(0) for s in flag_df["label"].astype(str) for m in [re.search(r"PMC\d+", s)] if m]
     d100_code = d100_df[d100_df["author_repos"].notna() & (d100_df["author_repos"].astype(str).str.len() > 3)]["pmcid"].astype(str).tolist()

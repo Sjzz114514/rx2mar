@@ -23,6 +23,7 @@ Protocol v1.3 P0/P1 Fidelity Repairs Applied:
      sensitivity (guarding against immortal-time bias) and standalone Cross-Boundary sensitivity (`lo < 2017 <= hi`)!
 """
 from __future__ import annotations
+import os
 
 import sys
 import time
@@ -40,7 +41,7 @@ from statsmodels.duration.hazard_regression import PHReg
 
 warnings.filterwarnings("ignore")
 
-ROOT = Path(r"G:\LLM study New\rx2mar")
+ROOT = Path(os.environ.get("RX2MAR_ROOT", Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(ROOT / "src"))
 from rx2mar.ontology import DrugOntologyV2, classify_clinical_role
 from rx2mar.outcomes import _fast_logit_irls

@@ -7,6 +7,7 @@ Pure NCBI E-utilities + Local EPMC Parquet Cache (Zero dead Europe PMC calls!).
   - Step 1D: Pure NCBI PMC `efetch` (batches of 10, 2 workers) for ALL Stage-1 candidates -> extracts ALL public repo URLs
              (GitHub/GitLab/Zenodo/OSF) and MIMIC/NWICU table mentions!
 """
+import os
 import concurrent.futures
 import json
 import re
@@ -17,7 +18,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 import pandas as pd
 
-OUT_DIR = Path(r"G:\LLM study New\rx2mar\outputs\replication_v2")
+OUT_DIR = Path(os.environ.get("RX2MAR_ROOT", Path(__file__).resolve().parents[1])) / "outputs/replication_v2"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
 
@@ -179,7 +180,7 @@ def main():
     print(f"Metadata fetched for {len(meta)}/{len(all_ids)} in {time.time()-t0:.1f}s", flush=True)
 
     # Local EPMC parquet cache for instant 487/655 abstracts
-    epmc_cache = pd.read_parquet(r"G:\LLM study New\rx2mar\outputs\literature_v2\epmc_mimic4_oa_universe_2023_2026.parquet")
+    epmc_cache = pd.read_parquet(str(Path(os.environ.get("RX2MAR_ROOT", Path(__file__).resolve().parents[1])) / "outputs/literature_v2/epmc_mimic4_oa_universe_2023_2026.parquet"))
     abs_cache = dict(zip(epmc_cache["pmcid"].astype(str), epmc_cache["abstract"].fillna("").astype(str)))
     hit_cache = 0
     missing_pmids = []

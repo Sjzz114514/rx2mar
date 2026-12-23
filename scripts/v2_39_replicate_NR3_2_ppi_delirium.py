@@ -47,10 +47,10 @@ import psycopg2
 
 warnings.filterwarnings("ignore")
 
-ROOT = Path(r"G:\LLM study New\rx2mar")
+ROOT = Path(os.environ.get("RX2MAR_ROOT", Path(__file__).resolve().parents[1]))
 OUT_DIR = ROOT / "outputs" / "replication_v2"
 REPO_CODE = OUT_DIR / "cloned_repos" / "PMC13825851__klierto_ppi-famotidine-delirium" / "code"
-NW_DIR = Path(r"G:\northwestern-icu-nwicu-database-0.1.0\northwestern-icu-nwicu-database-0.1.0\data")
+NW_DIR = Path(os.environ.get("NWICU_DATA_DIR", "data/nwicu"))
 
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(REPO_CODE))

@@ -9,6 +9,7 @@ Literature & Ecosystem Audit v2.0 — Stage 1:
 """
 
 from __future__ import annotations
+import os
 
 import hashlib
 import json
@@ -20,7 +21,7 @@ import urllib.request
 from pathlib import Path
 import pandas as pd
 
-OUT_DIR = Path(r"G:\LLM study New\rx2mar\outputs\literature_v2")
+OUT_DIR = Path(os.environ.get("RX2MAR_ROOT", Path(__file__).resolve().parents[1])) / "outputs/literature_v2"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 HEADERS = {"User-Agent": "rx2mar-audit/2.0 (academic informatics audit)"}
 
