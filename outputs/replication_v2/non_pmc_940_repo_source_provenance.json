@@ -1,0 +1,678 @@
+{
+  "43073633": {
+    "url": "https://github.com/jbwoillard/cloxaciline_nephrotox_mimic",
+    "http": 200,
+    "branch": "main",
+    "commit_sha": "329f601ba86d149ccc96d92ccee54f7f39de86e2",
+    "file_sha256": {
+      "R/02_define_treatment_and_time_zero.R": "0d69037d81e123fabed1dff50a84d0bbcbeb788fdab81002a523062771559a8e",
+      "R/04_build_covariates.R": "06a63b0e0639dd41057b0dc675b8d92028294f37157c3cb3005eb18737add20f",
+      "README.md": "f0b4dbc96dbbf739d0c94febd699bd67ddee7b2699cfafa4b69bff507342ed62"
+    },
+    "n_files": 15,
+    "tree_sample": [
+      "R/01_build_mssa_cohort.R",
+      "R/02_define_treatment_and_time_zero.R",
+      "R/03_build_outcomes_aki.R",
+      "R/04_build_covariates.R",
+      "R/05_analysis_descriptive.R",
+      "R/12_unified_derivation_test_pipeline.R",
+      "R/13_candidate_model_selection_unified.R",
+      "R/14_selected_model_primary_and_ite_evaluation.R",
+      "R/15_ate_robustness_across_estimators.R",
+      "R/15b_ate_robustness_extended.R",
+      "R/16_additional_analyses.R",
+      "README.md",
+      "install_r_packages.R",
+      "report/final_report_unified_ml_selection.Rmd",
+      "report/final_report_unified_ml_selection.html"
+    ],
+    "table_counts": {
+      "prescriptions": 2,
+      "emar": 3,
+      "inputevents": 0,
+      "pharmacy": 0,
+      "event_txt": 1,
+      "era_guard_ge2017": 0
+    },
+    "source_excerpts": {
+      "R/02_define_treatment_and_time_zero.R": [
+        "L3: # Define treatment group and time zero from emar table",
+        "L30: # 1. Load EMAR for ASP and cefazolin administrations",
+        "L32: cat(\"\\n--- Step 1: Load EMAR table ---\\n\")",
+        "L37: emar_path <- file.path(HOSP_DIR, \"emar.csv.gz\")",
+        "L40: emar_cols <- dbGetQuery(con, paste0(",
+        "L41:   \"SELECT * FROM read_csv_auto('\", emar_path, \"', compression='gzip') LIMIT 0\"",
+        "L43: cat(\"EMAR columns:\", paste(names(emar_cols), collapse=\", \"), \"\\n\")",
+        "L48: # Query ASP and cefazolin from emar filtered to our subjects",
+        "L49: emar_query <- paste0(\"",
+        "L50:   SELECT subject_id, hadm_id, emar_id, emar_seq,",
+        "L51:          medication, event_txt, charttime,",
+        "L53:   FROM read_csv_auto('\", emar_path, \"', compression='gzip')",
+        "L60:     AND event_txt IN ('Administered', 'Applied', 'Started', 'Restarted', 'New Bag')",
+        "L63: emar_drugs <- dbGetQuery(con, emar_query)",
+        "L66: cat(sprintf(\"EMAR rows (ASP+CEF for our subjects): %d\\n\", nrow(emar_drugs)))",
+        "L68: print(sort(table(emar_drugs$medication, useNA=\"ifany\"), decreasing=TRUE)[1:20])",
+        "L71: emar_drugs <- as.data.table(emar_drugs)",
+        "L72: emar_drugs[, charttime := as.POSIXct(charttime)]",
+        "L73: emar_drugs[, scheduletime := as.POSIXct(scheduletime)]",
+        "L76: emar_drugs[, drug_group := fifelse(",
+        "L84: emar_drugs <- emar_drugs[!is.na(drug_group)]",
+        "L87:             sum(emar_drugs$drug_group==\"ASP\"),",
+        "L88:             sum(emar_drugs$drug_group==\"CEF\")))",
+        "L89: cat(\"Unique subjects with ASP:\", length(unique(emar_drugs[drug_group==\"ASP\", subject_id])), \"\\n\")",
+        "L90: cat(\"Unique subjects with CEF:\", length(unique(emar_drugs[drug_group==\"CEF\", subject_id])), \"\\n\")",
+        "L97: # Merge emar with candidates to get first_blood_culture_time",
+        "L98: emar_with_bc <- merge(",
+        "L99:   emar_drugs,",
+        "L105: cat(sprintf(\"After linking to candidate hadm_ids: %d rows\\n\", nrow(emar_with_bc)))",
+        "L108: emar_with_bc[, hours_from_bc := as.numeric(difftime(charttime, first_blood_culture_time, units=\"hours\"))]",
+        "L111: emar_in_window <- emar_with_bc[hours_from_bc >= -48 & hours_from_bc <= 120]",
+        "L112: cat(sprintf(\"EMAR rows within [-48h, +120h] window: %d\\n\", nrow(emar_in_window)))",
+        "L120: prior_exposure <- emar_with_bc[hours_from_bc < -48, .(",
+        "L136: first_treat <- emar_in_window[",
+        "L193: both_drugs <- emar_in_window[, .("
+      ],
+      "R/04_build_covariates.R": [
+        "L331: # Use prescriptions for simplicity (emar would be more accurate but slow)",
+        "L333: rx_path <- file.path(HOSP_DIR, \"prescriptions.csv.gz\")"
+      ],
+      "README.md": [
+        "L177: │   ├── emar.csv.gz",
+        "L180: │   └── prescriptions.csv.gz",
+        "L195: VanderWeele TJ, Ding P. Sensitivity analysis in observational research: introducing the E-value. Ann Intern Med. 2017;167(4):268–274."
+      ]
+    }
+  },
+  "42401115": {
+    "url": "https://github.com/lin199903/sertraline-escitalopram-ecg-safety",
+    "http": 200,
+    "branch": "main",
+    "commit_sha": "c1d2097f54987a81c97012ce85e4b18437e35751",
+    "file_sha256": {
+      "GHP-D-26-00655_Code_v1.0.zip": "6361aaaa5ce2064e6870ce4381d59a7b44ba3efeefa5c131a11a76f54eb04e7a",
+      "GHP-D-26-00655_Code_v1.0.zip::analysis/python/01_build_index_cohort.py": "ae2890436b03a849e0089acb3eac5d8650af34db721c233300a39480748e62d0",
+      "GHP-D-26-00655_Code_v1.0.zip::analysis/python/07_msm_time_updated.py": "61ee511aa2c643a53a45a28f867a6b42e8a681966d4f5227228456ee8151bc09",
+      "GHP-D-26-00655_Code_v1.0.zip::analysis/python/10_table1_final.py": "1b0c40d96d55a6d8df69167e298a93fac6dc8b59277294a70741e11b3935747f",
+      "GHP-D-26-00655_Code_v1.0.zip::analysis/python/21_expanded_ps_sensitivity.py": "bc88fba33859cfe97ef9edc55029f87a150573a49207b342643f73c86507ede3"
+    },
+    "n_files": 11,
+    "tree_sample": [
+      ".env.example",
+      ".gitignore",
+      "AGENTS.md",
+      "CITATION.cff",
+      "CLAUDE.md",
+      "CODE_README.md",
+      "GHP-D-26-00655_Code_v1.0.zip",
+      "LICENSE",
+      "README.md",
+      "requirements.txt",
+      "study_config.yaml"
+    ],
+    "table_counts": {
+      "prescriptions": 18,
+      "emar": 18,
+      "inputevents": 0,
+      "pharmacy": 1,
+      "event_txt": 2,
+      "era_guard_ge2017": 0
+    },
+    "source_excerpts": {
+      "GHP-D-26-00655_Code_v1.0.zip": [
+        "analysis/python/01_build_index_cohort.py:L44: print(\"Loading prescriptions...\")",
+        "analysis/python/01_build_index_cohort.py:L46:     CREATE OR REPLACE TABLE prescriptions AS",
+        "analysis/python/01_build_index_cohort.py:L47:     SELECT * FROM read_csv('{DATA_DIR}/prescriptions.csv', header=true, all_varchar=false)",
+        "analysis/python/01_build_index_cohort.py:L50: print(\"Loading emar (this may take a few minutes)...\")",
+        "analysis/python/01_build_index_cohort.py:L52:     CREATE OR REPLACE TABLE emar AS",
+        "analysis/python/01_build_index_cohort.py:L53:     SELECT * FROM read_csv('{DATA_DIR}/emar.csv', header=true, all_varchar=false)",
+        "analysis/python/01_build_index_cohort.py:L59:     CREATE OR REPLACE TABLE study_drug_prescriptions AS",
+        "analysis/python/01_build_index_cohort.py:L75:     FROM prescriptions p",
+        "analysis/python/01_build_index_cohort.py:L84:     SELECT * FROM study_drug_prescriptions WHERE rx_rank = 1",
+        "analysis/python/01_build_index_cohort.py:L87: print(\"Confirming T0 with emar administration records...\")",
+        "analysis/python/01_build_index_cohort.py:L90:     CREATE OR REPLACE TABLE emar_confirmed AS",
+        "analysis/python/01_build_index_cohort.py:L99:     LEFT JOIN emar e",
+        "analysis/python/01_build_index_cohort.py:L108:     WHERE e.event_txt IS NULL OR LOWER(e.event_txt) NOT LIKE '%not%given%'",
+        "analysis/python/01_build_index_cohort.py:L122:             COALESCE(e.first_admin_time, e.first_rx_time) AS t0,",
+        "analysis/python/01_build_index_cohort.py:L136:         FROM emar_confirmed e",
+        "analysis/python/01_build_index_cohort.py:L148:             SELECT 1 FROM study_drug_prescriptions s",
+        "analysis/python/07_msm_time_updated.py:L137: prescriptions = con.execute(f\"\"\"",
+        "analysis/python/07_msm_time_updated.py:L139:     FROM read_csv('{DATA_DIR}/prescriptions.csv', header=true, all_varchar=false)",
+        "analysis/python/07_msm_time_updated.py:L142: prescriptions['starttime'] = pd.to_datetime(prescriptions['starttime'], errors='coerce')",
+        "analysis/python/07_msm_time_updated.py:L143: prescriptions['stoptime'] = pd.to_datetime(prescriptions['stoptime'], errors='coerce')",
+        "analysis/python/07_msm_time_updated.py:L153: qt_pattern = '|'.join(qt_drug_keywords)",
+        "analysis/python/07_msm_time_updated.py:L154: qt_drugs = prescriptions[prescriptions['drug'].str.contains(qt_pattern, case=False, na=False)].copy()",
+        "analysis/python/07_msm_time_updated.py:L155: print(f\"  QT-prolonging drug prescriptions: {len(qt_drugs)}\")",
+        "analysis/python/10_table1_final.py:L89:     LEFT JOIN emar e",
+        "analysis/python/10_table1_final.py:L103:     JOIN prescriptions p",
+        "analysis/python/10_table1_final.py:L114:     pt.anchor_year_group,",
+        "analysis/python/10_table1_final.py:L168: df[\"anchor_year_group\"] = df[\"anchor_year_group\"].fillna(\"Unknown\").astype(str)",
+        "analysis/python/21_expanded_ps_sensitivity.py:L112:         LEFT JOIN emar e",
+        "analysis/python/21_expanded_ps_sensitivity.py:L126:         JOIN prescriptions p",
+        "analysis/python/21_expanded_ps_sensitivity.py:L136:         p.anchor_year_group,",
+        "analysis/python/21_expanded_ps_sensitivity.py:L173:     x[\"anchor_year_group\"] = df[\"anchor_year_group\"].fillna(\"Unknown\").astype(str)",
+        "analysis/python/21_expanded_ps_sensitivity.py:L176:         columns=[\"race_group\", \"admission_type\", \"anchor_year_group\"],"
+      ]
+    }
+  },
+  "41651195": {
+    "url": "https://github.com/wuhan9446-boop/SIMI",
+    "http": 200,
+    "branch": "main",
+    "commit_sha": "61131c2b2da0fba03128a1c6bbcca61078fd4441",
+    "file_sha256": {
+      "MIMIC_AND_EICU_SQL": "20eabffa722f33d35993938f3d85f2c4eec22f4ea14b281ff92738551d8fd9f0"
+    },
+    "n_files": 1,
+    "tree_sample": [
+      "MIMIC_AND_EICU_SQL"
+    ],
+    "table_counts": {
+      "prescriptions": 1,
+      "emar": 0,
+      "inputevents": 1,
+      "pharmacy": 0,
+      "event_txt": 0,
+      "era_guard_ge2017": 0
+    },
+    "source_excerpts": {
+      "MIMIC_AND_EICU_SQL": [
+        "L251: Betablocker AS",
+        "L252: (SELECT DISTINCT(PRESCRIPTIONS.HADM_ID),",
+        "L254: \t\tFROM MIMICIV_HOSP.PRESCRIPTIONS AS PRESCRIPTIONS,",
+        "L257: \t\tWHERE PRESCRIPTIONS.HADM_ID = SUBJECT.HADM_ID",
+        "L259:  \t\tAND PRESCRIPTIONS.STARTTIME >= ICU.ICU_INTIME",
+        "L260: \t \tAND PRESCRIPTIONS.GSN in ('050631','019808','005132','005099','005097','015864','005098','005135','005123','039531','017196','052014','005125','005116','005115','075636','017956','023600','048856','005113','005148','005137','007858','005145','036654','012076','014188','051907','063511','061877','064945','023720','014972','005117','030007','007857','017955','063510','023719','014189')",
+        "L261: \tGROUP BY PRESCRIPTIONS.HADM_ID",
+        "L263: Betablocker_val  AS",
+        "L264: (SELECT DISTINCT(PRESCRIPTIONS.HADM_ID),",
+        "L265:      SUM(CAST(PRESCRIPTIONS.dose_val_rx AS NUMERIC)) AS dose_val_rx,",
+        "L266:  \t\t  MAX(PRESCRIPTIONS.dose_unit_rx) AS dose_unit_rx",
+        "L267: \t\tFROM MIMICIV_HOSP.PRESCRIPTIONS AS PRESCRIPTIONS,",
+        "L270: \t\tWHERE PRESCRIPTIONS.HADM_ID = SUBJECT.HADM_ID",
+        "L272:  \t\tAND PRESCRIPTIONS.STARTTIME >= ICU.ICU_INTIME",
+        "L273: \t \tAND PRESCRIPTIONS.GSN in ('050631','019808','005132','005099','005097','015864','005098','005135','005123','039531','017196','052014','005125','005116','005115','075636','017956','023600','048856','005113','005148','005137','007858','005145','036654','012076','014188','051907','063511','061877','064945','023720','014972','005117','030007','007857','017955','063510','023719','014189')",
+        "L274:  \t\tAND PRESCRIPTIONS.dose_val_rx ~ '^[0-9]+(\\.[0-9]+)?$'",
+        "L275: \tGROUP BY PRESCRIPTIONS.HADM_ID",
+        "L278: Betablocker.FLAG AS Betablocker,Betablocker_val.dose_val_rx AS BetablockerTotalVal,Betablocker_val.dose_unit_rx AS BetablockerUnit",
+        "L280: LEFT JOIN Betablocker ON SUBJECT.HADM_ID = Betablocker.HADM_ID",
+        "L281: LEFT JOIN Betablocker_val ON SUBJECT.HADM_ID = Betablocker_val.HADM_ID",
+        "L291: \t\tFROM MIMICIV_ICU.INPUTEVENTS AS INPUT,",
+        "L305: \t\tFROM MIMICIV_ICU.INPUTEVENTS AS INPUT,",
+        "L319: \t\tFROM MIMICIV_ICU.INPUTEVENTS AS INPUT,",
+        "L333: \t\tFROM MIMICIV_ICU.INPUTEVENTS AS INPUT,",
+        "L347: \t\tFROM MIMICIV_ICU.INPUTEVENTS AS INPUT,",
+        "L361: \t\tFROM MIMICIV_ICU.INPUTEVENTS AS INPUT,",
+        "L928: Betablocker AS",
+        "L939: Betablocker.FLAG AS Betablocker",
+        "L941: LEFT JOIN Betablocker ON SUBJECT.PATIENTUNITSTAYID = Betablocker.PATIENTUNITSTAYID",
+        "L988: \t \tAND INPUT.ITEMID in (201549,201080,202757,201542,201902,203084,203480,200343,201458,200721,200374,200640,202739,200561,201214,200254,201793,201087,202567,202282)"
+      ]
+    }
+  },
+  "42878671": {
+    "url": "https://github.com/iupui-soic/amr_causal",
+    "http": 200,
+    "branch": "main",
+    "commit_sha": "af21d8fc496a7fddf272973eb8155c293a3230ca",
+    "file_sha256": {
+      "notebooks/01_data_pipeline_dml.ipynb": "1b31437f971dd590402e6a50c7ba342ebb8b764f0351d4d377a99f832bcf15c9",
+      "notebooks/03_cross_site_downstream.ipynb": "7733b9784d0404dd99836c87d6f65c7b7e7fc40a22c2c10a442b192ae93c9f24"
+    },
+    "n_files": 95,
+    "tree_sample": [
+      ".gitignore",
+      "LICENSE",
+      "README.md",
+      "notebooks/01_data_pipeline_dml.ipynb",
+      "notebooks/02_sensitivity_analyses.ipynb",
+      "notebooks/03_cross_site_downstream.ipynb",
+      "notebooks/04_empiric_failure_analysis.ipynb",
+      "notebooks/05_mrsa_and_specimen.ipynb",
+      "outputs/figures/ef_fig1_blood_failure_forest.pdf",
+      "outputs/figures/ef_fig1_blood_failure_forest.png",
+      "outputs/figures/ef_fig2_fq_specimen_gradient.pdf",
+      "outputs/figures/ef_fig2_fq_specimen_gradient.png",
+      "outputs/figures/ef_fig3_heatmap_mgb.pdf",
+      "outputs/figures/ef_fig3_heatmap_mgb.png",
+      "outputs/figures/ef_fig3_heatmap_mimic_iv.pdf",
+      "outputs/figures/ef_fig3_heatmap_mimic_iv.png",
+      "outputs/figures/ef_fig3_heatmap_stanford.pdf",
+      "outputs/figures/ef_fig3_heatmap_stanford.png",
+      "outputs/figures/ef_fig4_preventable_failures.pdf",
+      "outputs/figures/ef_fig4_preventable_failures.png"
+    ],
+    "table_counts": {
+      "prescriptions": 2,
+      "emar": 0,
+      "inputevents": 0,
+      "pharmacy": 1,
+      "event_txt": 0,
+      "era_guard_ge2017": 0
+    },
+    "source_excerpts": {
+      "notebooks/01_data_pipeline_dml.ipynb": [
+        "L2522:     \"    mimic = mimic.merge(patients[['subject_id','gender','anchor_age','anchor_year']],\\n\",",
+        "L2525:     \"    # FIX: correct age to culture time (anchor_age is age at anchor_year)\\n\",",
+        "L2527:     \"    mimic['age_num'] = mimic['anchor_age'] + (mimic['culture_year'] - mimic['anchor_year'])\\n\",",
+        "L2542:     \"    # ── 5. Prescriptions → treatment variables ────────────────\\n\",",
+        "L2543:     \"    print('  Loading prescriptions...', end=' ', flush=True)\\n\",",
+        "L2544:     \"    rx = pd.read_csv(MIMIC_HOSP + 'prescriptions.csv.gz',\\n\",",
+        "L2916:     \"    # ── lagged windows from prescriptions ──\\n\",",
+        "L2917:     \"    rx = pd.read_csv(hosp+'prescriptions.csv.gz',\\n\",",
+        "L3492:     \"# MIMIC skipped: no last_dose_to_culture field in MIMIC prescriptions.\\n\",",
+        "L3583:     \"    # MIMIC — skipped (no last_dose_to_culture column in MIMIC prescriptions)\\n\",",
+        "L3585:     \"    print('  Reason: MIMIC prescriptions table lacks last_dose_to_culture.')\\n\",",
+        "L4240:     \"# Formula (VanderWeele & Ding 2017):\\n\","
+      ],
+      "notebooks/03_cross_site_downstream.ipynb": [
+        "L23:     \"| **#2** Window sensitivity (30/60/90/180/365d) | Time-decay analysis, MIMIC pharmacy diagnostic | \\u00a77, \\u00a79 |\\n\",",
+        "L1011:     \"        'elix_lymphoma': (['2001','2002','2003','2004','2005','2006','2007','2008','2009','2010','2011','2012','2013','2014','2015','2016','2017','2018','2019','2020','2021','2022','2023','2024','2025','2026','2027','2028','2029','2030','2038','2039','2386','2733'],\\n\",",
+        "L1242:     \"# VanderWeele & Ding (2017) E-value formula:\\n\",",
+        "L1548:       \"PART B \\u2014 Duration (MIMIC raw pharmacy records)\\n\",",
+        "L1586:     \"# PART B: Duration-based (MIMIC raw pharmacy)\\n\",",
+        "L1628:     \"# \\u2500\\u2500 PART B: DURATION-BASED (MIMIC raw pharmacy) \\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\n\",",
+        "L1629:     \"print('\\\\nPART B \\u2014 Duration (MIMIC raw pharmacy records)')\\n\",",
+        "L1632:     \"MIMIC_RX = MIMIC_HOSP + 'prescriptions.csv.gz'\\n\",",
+        "L1654:     \"    # Time-anchor: only count FQ prescriptions that started before culture\\n\",",
+        "L1690:     \"    print(f'  MIMIC raw pharmacy files not found \\u2014 using pre-computed results from session analysis')\\n\",",
+        "L1710:     \"## \\u00a79 \\u2014 MIMIC Pharmacy Diagnostic (Reviewer #4)\\n\",",
+        "L1735:       \"MIMIC PHARMACY DIAGNOSTIC (REVIEWER 4)\\n\",",
+        "L1806:     \"# CELL 9 \\u2014 MIMIC PHARMACY DIAGNOSTIC (REVIEWER 4)\\n\",",
+        "L1814:     \"print('MIMIC PHARMACY DIAGNOSTIC (REVIEWER 4)')\\n\",",
+        "L2765:     \"        'prescriptions.csv.gz',  # post-culture antibiotic escalation\\n\",",
+        "L2908:     \"    # For MIMIC prescriptions (free-text drug names)\\n\",",
+        "L2947:     \"        print('Loading MGB prior_abx (post-culture prescriptions)...')\\n\",",
+        "L2954:     \"        # Post-culture prescriptions: negative = after culture\\n\",",
+        "L3047:     \"    # Uses time_to_culturetime < 0 (post-culture prescriptions)\\n\",",
+        "L3291:     \"        print('\\\\nBuilding escalation outcome from MIMIC prescriptions...')\\n\",",
+        "L3294:     \"            MIMIC_HOSP + 'prescriptions.csv.gz',\\n\",",
+        "L3301:     \"        print(f'  Prescriptions loaded: {len(presc):,}')\\n\",",
+        "L3308:     \"        print(f'  Escalation prescriptions: {len(esc_presc):,}')\\n\",",
+        "L3491:     \"    print('  contains only pre-culture prescriptions (min time_to_culturetime=1).')\\n\",",
+        "L3623:     \"        # \\u2500\\u2500 Step 4: Escalation from prescriptions \\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\u2500\\n\",",
+        "L3624:     \"        print('\\\\nBuilding escalation outcome from prescriptions...')\\n\",",
+        "L3627:     \"            MIMIC_HOSP + 'prescriptions.csv.gz',\\n\",",
+        "L3642:     \"        print(f'  Escalation prescriptions: {len(esc_presc):,}')\\n\",",
+        "L4359:     \"> We constructed ordinal exposure variables to test for dose-response. At MGB and Stanford, patients were classified as unexposed, distantly exposed (31\\u201390 days prior), or recently exposed (within 30 days). At MIMIC-IV, we derived a duration-based ordinal variable from raw pharmacy records (no exposure / 1\\u20133 days / 4\\u201310 days / >10 days). DML was estimated with ordinal treatment to obtain the average effect per tier.\\n\",",
+        "L4369:     \"> Formal sensitivity analysis using E-values (VanderWeele and Ding, 2017) indicated that an unmeasured confounder would require simultaneous risk ratio associations of at least 2.3-fold with both fluoroquinolone receipt and fluoroquinolone resistance to explain away the primary MGB finding (E-value for CI lower bound: 2.27). E-values for carbapenem, glycopeptide, and ESP estimates ranged from 3.74 to 4.68, indicating that confounding of implausible magnitude would be required to nullify these findings. The median E-value across all 20 drug-site pairs was 3.53. These thresholds substantially exceed the associations observed for any measured confounder in our dataset. The sulfonamide estimate at Stanford showed methodological sensitivity (DML-IPTW divergence) and a low E-value (1.30) and should be interpreted with caution.\\n\",",
+        "L4374:     \"> Resistance probability increased monotonically with antibiotic recency at both MGB (fluoroquinolone: +9.1 percentage points per recency tier [95% CI +8.7 to +9.5]) and Stanford (+12.3 pp per tier [+11.6 to +13.0]). Analysis of raw pharmacy records at MIMIC-IV revealed a gradient from no fluoroquinolone exposure through 1\\u20133, 4\\u201310, and >10 days: unadjusted resistance rates of 19.4%, 30.4%, 34.6%, and 39.4% respectively (DML-adjusted: +5.0 pp per duration tier [+4.0 to +6.0]). These dose-response relationships are consistent with biological selective pressure mechanisms and support a causal interpretation of the primary estimates.\\n\",",
+        "L4379:     \"> MIMIC-IV estimates were consistently higher than MGB and Stanford across all drug classes. We investigated three candidate explanations. ICU enrichment was ruled out: estimates in ICU and non-ICU MIMIC subgroups were nearly identical (+22.4 pp and +22.2 pp for fluoroquinolone, respectively). Addition of MIMIC-specific confounders (SOFA score, WBC, lactate) did not attenuate estimates. The primary explanation was identified through pharmacy record analysis: 87.3% of MIMIC culture episodes lacked admission identifiers, requiring subject-level treatment ascertainment. Treatment rates differed by 6.5 percentage points between episodes with and without admission identifiers (8.6% vs 2.1%), confirming that the majority of MIMIC treatment labels reflect lifetime rather than windowed fluoroquinolone exposure. Additionally, MIMIC Elixhauser comorbidity scores (rebuilt from raw ICD-9/ICD-10 codes) were lower than MGB and Stanford (mean 3.93 vs 5.94 and 5.09 respectively) despite greater clinical severity, consistent with residual under-adjustment for severity. For these reasons, MIMIC-IV estimates are treated as upper bounds throughout; primary causal conclusions are anchored in the MGB and Stanford findings.\\n\",",
+        "L4386:     \"> **Outpatient exposure:** Antibiotic exposures prior to the index hospitalization were not captured in hospital pharmacy records and represent a potential source of unmeasured confounding, likely biasing estimates toward the null.\\n\",",
+        "L4409:     \"We computed E-values (VanderWeele and Ding, 2017) for all 20 drug-site pairs. The median E-value was 3.53, and 19 of 20 pairs had E-values \\u2265 2.0, indicating that implausibly strong unmeasured confounding would be required to explain away our findings. The fluoroquinolone primary estimate at MGB had an E-value of 2.27; carbapenem, glycopeptide, and ESP estimates ranged from 3.74 to 4.68. We have added a formal E-value paragraph to the Sensitivity Analysis section and an E-value table to the Supplement.\\n\",",
+        "L4412:     \"We re-estimated all primary models using 30-, 60-, 90-, 180-, and 365-day lookback periods at MGB and Stanford. Effect estimates decreased monotonically with window length at both sites (MGB FQ: +17.1 pp at 30 days to +11.7 pp at 365 days), consistent with diminishing selective pressure from more temporally distant exposures. MIMIC-IV window sensitivity was not conducted, as a pharmacy records diagnostic (see Reviewer 4) revealed that 87.3% of MIMIC treatment labels are not time-anchored. We have added a window sensitivity figure and updated the Methods section accordingly.\\n\","
+      ]
+    }
+  },
+  "43198893": {
+    "url": "https://github.com/zhuiguangzhe2003/SynGSA-Rec-Code",
+    "http": 200,
+    "branch": "main",
+    "commit_sha": "edaef30a28e5c6ea748580f9204fb2f3b89cf64f",
+    "file_sha256": {
+      "OverWrite_base_ehr_dataset.py": "11a16eec0e89f4053f785e80ee06b30afd9c45155c6f9336342c479333e0d33c",
+      "OverWrite_data.py": "692b02eea00f5738255a9ef767fea525ab410ed252956cd82e3159b7a2b66f06",
+      "OverWrite_mimic3.py": "73615f25e031003ce18ca49468af74e3680629b499308ae9aa9df0a2448cec62",
+      "OverWrite_mimic4.py": "a3cdd8e8639ea6a0041391cb4e6965532fed47b05c59d71676940be974c1d6bc",
+      "OverWrite_sample_dataset.py": "feb49dce80393254debcf8aada985805f083f75c7be8d8d2e34c28e93e91c278"
+    },
+    "n_files": 50,
+    "tree_sample": [
+      ".gitignore",
+      "LICENSE",
+      "OverWrite_base_ehr_dataset.py",
+      "OverWrite_data.py",
+      "OverWrite_mimic3.py",
+      "OverWrite_mimic4.py",
+      "OverWrite_sample_dataset.py",
+      "README.md",
+      "THIRD_PARTY_NOTICES.md",
+      "Task.py",
+      "audit_inputevents_signal.py",
+      "build_masked_inputevents_relation_prior.py",
+      "case_study_counts.py",
+      "configs/experiment_settings.json",
+      "docs/DATA_PREPARATION.md",
+      "docs/EXPERIMENTS.md",
+      "docs/SW_DDI_RESOURCES.md",
+      "generate_mimic3_text_v2.py",
+      "generate_mimic4_text_v2.py",
+      "generate_target_drug_text_mapping.py"
+    ],
+    "table_counts": {
+      "prescriptions": 2,
+      "emar": 0,
+      "inputevents": 3,
+      "pharmacy": 0,
+      "event_txt": 0,
+      "era_guard_ge2017": 0
+    },
+    "source_excerpts": {
+      "OverWrite_base_ehr_dataset.py": [],
+      "OverWrite_data.py": [
+        "L102:         # 检查事件是否来自 INPUTEVENTS_MV 表，并且包含体重信息",
+        "L103:         if table == \"inputevents\" and hasattr(event, \"weight\"):",
+        "L105:         if table == \"INPUTEVENTS_MV\" and hasattr(event, \"weight\"):",
+        "L206:         table = \"INPUTEVENTS_MV\"",
+        "L229:         table = \"inputevents_mv\""
+      ],
+      "OverWrite_mimic3.py": [
+        "L15: # 加入INPUTEVENTS_MV文件 把此文件的ORINALAMOUNT AMOUNT STARTTIME WEIGHT引入患者表示中",
+        "L163:     def parse_prescriptions(self, patients: Dict[str, Patient]) -> Dict[str, Patient]:",
+        "L164:         \"\"\"Helper function which parses PRESCRIPTIONS table.",
+        "L169:             - PRESCRIPTIONS: https://mimic.mit.edu/docs/iii/tables/prescriptions/",
+        "L177:         table = \"PRESCRIPTIONS\"",
+        "L266:     def parse_inputevents_mv(self, patients: Dict[str, Patient]) -> Dict[str, Patient]:",
+        "L267:         \"\"\"Helper function which parses INPUTEVENTS_MV table.",
+        "L272:             - INPUTEVENTS_MV: https://mimic.mit.edu/docs/iii/tables/inputevents_mv/",
+        "L280:         table = \"INPUTEVENTS_MV\"",
+        "L281:         self.code_vocs[\"inputevents\"] = \"INPUT\"",
+        "L337:         def inputevents_unit(p_id, p_info):",
+        "L359:             lambda x: inputevents_unit(x.SUBJECT_ID.unique()[0], x)",
+        "L428:     #     tables=[\"DIAGNOSES_ICD\", \"PRESCRIPTIONS\"],"
+      ],
+      "OverWrite_mimic4.py": [
+        "L56:             # use anchor_year and anchor_age to approximate birth datetime",
+        "L57:             anchor_year = int(p_info[\"anchor_year\"].values[0])",
+        "L59:             birth_year = anchor_year - anchor_age",
+        "L68:                 anchor_year_group=p_info[\"anchor_year_group\"].values[0],",
+        "L211:     def parse_prescriptions(self, patients: Dict[str, Patient]) -> Dict[str, Patient]:",
+        "L212:         \"\"\"Helper function which parses prescriptions table.",
+        "L217:             - prescriptions: https://mimic.mit.edu/docs/iv/modules/hosp/prescriptions/",
+        "L225:         table = \"prescriptions\"",
+        "L382:     def parse_inputevents_mv(self, patients: Dict[str, Patient]) -> Dict[str, Patient]:",
+        "L383:         \"\"\"Helper function which parses INPUTEVENTS_MV table.",
+        "L388:             - INPUTEVENTS_MV: https://mimic.mit.edu/docs/iii/tables/inputevents_mv/",
+        "L396:         table = \"inputevents_mv\"",
+        "L397:         self.code_vocs[\"inputevents\"] = \"input\"",
+        "L454:         def inputevents_unit(p_id, p_info):",
+        "L476:             lambda x: inputevents_unit(x.subject_id.unique()[0], x)"
+      ],
+      "OverWrite_sample_dataset.py": []
+    }
+  },
+  "40679883": {
+    "url": "https://github.com/SCUT-CCNL/RaVSNet",
+    "http": 200,
+    "branch": "main",
+    "commit_sha": "4203ad8d9422ced9bbe27a8799bae1bb19b8b31e",
+    "file_sha256": {
+      "data/mimic4/processing.ipynb": "7f522c16f56ce74c3196b06e349c34c3b36b04e62503789efb72b7360f5ce4c8"
+    },
+    "n_files": 42,
+    "tree_sample": [
+      ".DS_Store",
+      "README.md",
+      "data/mimic3/inputs/drug-atc.csv",
+      "data/mimic3/inputs/idx2drug.pkl",
+      "data/mimic3/inputs/ndc2atc_level4.csv",
+      "data/mimic3/inputs/ndc2rxnorm_mapping.txt",
+      "data/mimic3/inputs/symptoms_list.pkl",
+      "data/mimic3/processing.ipynb",
+      "data/mimic4/inputs/drug-atc.csv",
+      "data/mimic4/inputs/idx2drug.pkl",
+      "data/mimic4/inputs/ndc2atc_level4.csv",
+      "data/mimic4/inputs/ndc2rxnorm_mapping.txt",
+      "data/mimic4/inputs/symptoms_list.pkl",
+      "data/mimic4/processing.ipynb",
+      "requirements.txt",
+      "saved/.DS_Store",
+      "saved/mimic3/.DS_Store",
+      "saved/mimic3/best_table_0.5763",
+      "saved/mimic3/pretrained/mask_single_record_dim=256.pt",
+      "saved/mimic3/trained_model_0.5763"
+    ],
+    "table_counts": {
+      "prescriptions": 1,
+      "emar": 0,
+      "inputevents": 0,
+      "pharmacy": 0,
+      "event_txt": 0,
+      "era_guard_ge2017": 0
+    },
+    "source_excerpts": {
+      "data/mimic4/processing.ipynb": [
+        "L34:     \"    med_pd.drop(columns=['pharmacy_id', 'poe_id', 'poe_seq', 'order_provider_id',\\n\",",
+        "L331:     \"    ddi_most_pd = ddi_df.groupby(by=['Polypharmacy Side Effect', 'Side Effect Name']).size().reset_index().rename(\\n\",",
+        "L453:     \"med_file = '/home/heyichen/dataset/mimiciv/prescriptions.csv'\\n\","
+      ]
+    }
+  },
+  "39348248": {
+    "url": "https://github.com/junjzhang7/CRec",
+    "http": 200,
+    "branch": "main",
+    "commit_sha": "862da03628d7868c09d4ac470c4d511b1044c73a",
+    "file_sha256": {
+      "src/data/dataset.py": "f9808656626bc3becb859b4fc64152a8f850cf30e89fc9f10c509d4591142ec6"
+    },
+    "n_files": 12,
+    "tree_sample": [
+      ".gitignore",
+      "README.md",
+      "dataset/.gitkeep",
+      "scripts/run_CRec.sh",
+      "src/data/dataset.py",
+      "src/models/base.py",
+      "src/models/crec.py",
+      "src/models/crec_base.py",
+      "src/models/gnn/GNNConv.py",
+      "src/models/gnn/GNNs.py",
+      "src/run.py",
+      "src/utils.py"
+    ],
+    "table_counts": {
+      "prescriptions": 1,
+      "emar": 0,
+      "inputevents": 0,
+      "pharmacy": 0,
+      "event_txt": 0,
+      "era_guard_ge2017": 0
+    },
+    "source_excerpts": {
+      "src/data/dataset.py": [
+        "L25:             tables=[\"DIAGNOSES_ICD\", \"PROCEDURES_ICD\", \"PRESCRIPTIONS\"],",
+        "L35:             tables=[\"diagnoses_icd\", \"procedures_icd\", \"prescriptions\"],"
+      ]
+    }
+  },
+  "42887216": {
+    "url": "https://github.com/sd7782do-sketch/post-norepinephrine-fluid-mimiciv",
+    "http": 200,
+    "branch": "main",
+    "commit_sha": "b98a75559fa182bdda7de8d1ceb2a91063ee7865",
+    "file_sha256": {
+      "MIMIC_IV_Fluid_04_MASTER_REBUILD.R": "79c60afabd32a7546184ade2e58d0c2162f5e5adf24faa84d04faaf2f863a86d"
+    },
+    "n_files": 5,
+    "tree_sample": [
+      ".gitignore",
+      "HEART_LUNG_NEJM_PLOTS.R",
+      "LICENSE",
+      "MIMIC_IV_Fluid_04_MASTER_REBUILD.R",
+      "README.md"
+    ],
+    "table_counts": {
+      "prescriptions": 0,
+      "emar": 0,
+      "inputevents": 1,
+      "pharmacy": 0,
+      "event_txt": 0,
+      "era_guard_ge2017": 0
+    },
+    "source_excerpts": {
+      "MIMIC_IV_Fluid_04_MASTER_REBUILD.R": [
+        "L67:                  \"d_items\", \"inputevents\", \"chartevents\", \"labevents\",",
+        "L109:       FROM inputevents",
+        "L115:       p.anchor_age+date_part('year',i.intime)-p.anchor_year AS age,",
+        "L164:     FROM timed_adults t LEFT JOIN inputevents i ON i.stay_id=t.stay_id",
+        "L182:       FROM timed_adults t JOIN inputevents i USING(stay_id) JOIN fluid_map f USING(itemid)",
+        "L230:     p.anchor_age+date_part('year',a.admittime)-p.anchor_year AS age",
+        "L279:     (2,'Adults age >=18',(SELECT count(*) FROM icustays i JOIN patients p USING(subject_id) WHERE p.anchor_age+date_part('year',i.intime)-p.anchor_year>=18)),"
+      ]
+    }
+  },
+  "40163946": {
+    "url": "https://github.com/joamats/mit-tmle-sepsis",
+    "http": 200,
+    "branch": "master",
+    "commit_sha": "51dfd7b6d8026e2ea34cf2605a2850f0d3cef76b",
+    "file_sha256": {
+      "src/sql_queries/mimic_table.sql": "31ba5e5dfb40eebf63b2ba0adc3ae893d1db7482808753dd6653f16c185fb95c"
+    },
+    "n_files": 63,
+    "tree_sample": [
+      ".env.example",
+      ".gitignore",
+      "LICENSE",
+      "README.md",
+      "config/SL_libraries_SL.txt",
+      "config/SL_libraries_base.txt",
+      "config/confounders_MIMIC.txt",
+      "config/confounders_eICU.txt",
+      "config/outcomes.txt",
+      "config/prob_mort_ranges.csv",
+      "config/treatments.txt",
+      "hospitals/reliable_infusion.csv",
+      "results/flowchart.pptx",
+      "results/logit_res_prob_mort.csv",
+      "results/prob_mort/MIMIC/blood_yes.csv",
+      "results/prob_mort/MIMIC/blood_yes.png",
+      "results/prob_mort/MIMIC/comb_noso.csv",
+      "results/prob_mort/MIMIC/comb_noso.png",
+      "results/prob_mort/MIMIC/free_days_hosp_28.csv",
+      "results/prob_mort/MIMIC/free_days_hosp_28.png"
+    ],
+    "table_counts": {
+      "prescriptions": 0,
+      "emar": 0,
+      "inputevents": 1,
+      "pharmacy": 0,
+      "event_txt": 0,
+      "era_guard_ge2017": 0
+    },
+    "source_excerpts": {
+      "src/sql_queries/mimic_table.sql": [
+        "L23:     FROM  `physionet-data.mimiciv_icu.inputevents` ce",
+        "L62: , pat.anchor_age,pat.anchor_year_group,sf.SOFA,",
+        "L330: FROM  `physionet-data.mimiciv_icu.inputevents` ce",
+        "L346:   FROM  `physionet-data.mimiciv_icu.inputevents` cee"
+      ]
+    }
+  },
+  "42578996": {
+    "url": "https://github.com/nakashimatakaya/vasopressin-timing-target-trial-emulation",
+    "http": 200,
+    "branch": "main",
+    "commit_sha": "cb557a7d13387ee3c4e25c45636c3b144496f259",
+    "file_sha256": {
+      "R/01_generate_synthetic_data.R": "d86e70aa90920823c3b27133f7d5ccba069d6aae7abe2bd16612be1b7365f4eb",
+      "README.md": "eba9616aeed6e4650dda1cb91806a828854a0483c30557fc443f30aabff29145"
+    },
+    "n_files": 12,
+    "tree_sample": [
+      ".gitignore",
+      "CITATION.cff",
+      "LICENSE",
+      "R/01_generate_synthetic_data.R",
+      "R/02_define_target_trial.R",
+      "R/03_clone_and_censor.R",
+      "R/04_estimate_stabilized_ipcw.R",
+      "R/05_primary_analysis.R",
+      "R/06_generate_figures.R",
+      "README.md",
+      "output/.gitkeep",
+      "run_all.R"
+    ],
+    "table_counts": {
+      "prescriptions": 0,
+      "emar": 0,
+      "inputevents": 0,
+      "pharmacy": 0,
+      "event_txt": 0,
+      "era_guard_ge2017": 0
+    },
+    "source_excerpts": {
+      "R/01_generate_synthetic_data.R": [
+        "L158: message(\"Step 1 complete: synthetic longitudinal data generated.\")"
+      ],
+      "README.md": [
+        "L34: 1. Generate synthetic baseline, hourly, treatment, and outcome data.",
+        "L49: | `R/01_generate_synthetic_data.R` | Generates independent synthetic longitudinal data |",
+        "L101: The synthetic denominator model represents the covariate domains used in the",
+        "L148:   by synthetic database source, with robust standard errors clustered by"
+      ]
+    }
+  },
+  "42932196": {
+    "url": "https://anonymous.4open.science/r/DeviCare-A44F",
+    "archive_id": "4open:DeviCare-A44F",
+    "http": 200,
+    "file_sha256": {
+      "OverWrite_mimic4.py": "4601fdb58212049b5ca9aabcaf1491da12b263c7939885234bd9214cd752a4ac",
+      "files_listing_json": "e00e04aea66ed87e91a56d472d746cffd5170020cf8ff5dbed59d862beb4e852"
+    },
+    "table_counts": {
+      "prescriptions": 6,
+      "emar": 0,
+      "inputevents": 9
+    },
+    "source_excerpts": {
+      "OverWrite_mimic4.py": [
+        "L208:     def parse_prescriptions(self, patients: Dict[str, Patient]) -> Dict[str, Patient]:",
+        "L209:         \"\"\"Helper function which parses prescriptions table.",
+        "L214:             - prescriptions: https://mimic.mit.edu/docs/iv/modules/hosp/prescriptions/",
+        "L222:         table = \"prescriptions\"",
+        "L376:     def parse_inputevents_mv(self, patients: Dict[str, Patient]) -> Dict[str, Patient]:",
+        "L377:         \"\"\"Helper function which parses INPUTEVENTS_MV table.",
+        "L382:             - INPUTEVENTS_MV: https://mimic.mit.edu/docs/iii/tables/inputevents_mv/",
+        "L390:         table = \"inputevents_mv\"",
+        "L391:         self.code_vocs[\"inputevents\"] = \"input\"",
+        "L507:         def inputevents_unit(p_id, p_info):",
+        "L537:             lambda x: inputevents_unit(x.subject_id.unique()[0], x)",
+        "L546:         tables=[\"diagnoses_icd\", \"procedures_icd\", \"prescriptions\", \"labevents\", \"inputevents\"],"
+      ]
+    }
+  },
+  "42816804": {
+    "url": "https://doi.org/10.5281/zenodo.20771802",
+    "archive_id": "zenodo:21944468 (doi:10.5281/zenodo.21944468)",
+    "zenodo_checksum": "md5:e3be2cf49c9b5c05d8b8b443f51c3df5",
+    "http": 200,
+    "files": [
+      "diuretic_sepsis_AKI.zip"
+    ],
+    "file_sha256": {
+      "diuretic_sepsis_AKI.zip": "9e564960949834b16c1ed7db3b38ac508aaaad161a8ba20cd1ab785717fe37f1",
+      "diuretic_sepsis_AKI/mimiciv_cohort_extraction.sql": "9e573eed9c7cc25d14dbfcccbca2e2fb3d04bf46e74f3ad68137371212d294af"
+    },
+    "table_counts": {
+      "prescriptions": 0,
+      "emar": 0,
+      "inputevents": 2
+    },
+    "source_excerpts": {
+      "mimiciv_cohort_extraction.sql": [
+        "L3: --   \"Timing of loop diuretic initiation for de-resuscitation in",
+        "L12: -- timing of the first loop diuretic relative to the 48-hour landmark, and",
+        "L66: -- First loop diuretic across the whole ICU stay -------------------------------",
+        "L67: -- Loop diuretics: furosemide, bumetanide, torsemide, by any route.",
+        "L68: diuretic_first AS (",
+        "L69:   SELECT c.stay_id, MIN(ie.starttime) AS first_diuretic_time",
+        "L71:   JOIN `physionet-data.mimiciv_3_1_icu.inputevents` ie ON c.stay_id = ie.stay_id",
+        "L73:   WHERE LOWER(di.label) LIKE '%furosemide%'",
+        "L80: -- Timing of the first loop diuretic -------------------------------------------",
+        "L87:     df.first_diuretic_time,",
+        "L88:     DATETIME_DIFF(df.first_diuretic_time, c.landmark_48h, HOUR) AS hours_from_landmark,",
+        "L89:     DATETIME_DIFF(df.first_diuretic_time, c.icu_intime,   HOUR) AS hours_from_icu_intime",
+        "L91:   LEFT JOIN diuretic_first df ON c.stay_id = df.stay_id",
+        "L95: --   pre   : first loop diuretic before the landmark",
+        "L96: --   early : first loop diuretic <= 24 h after the landmark   (ICU hour 48-72)",
+        "L97: --   late  : first loop diuretic  > 24 h to 7 d after landmark (ICU hour 72 to 7 d)",
+        "L98: --   never : no loop diuretic during the stay, or a first dose after 7 days",
+        "L102:     stay_id, first_diuretic_time, hours_from_landmark, hours_from_icu_intime,",
+        "L154:   JOIN `physionet-data.mimiciv_3_1_icu.inputevents` ie ON c.stay_id = ie.stay_id"
+      ]
+    }
+  }
+}
