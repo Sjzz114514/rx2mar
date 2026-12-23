@@ -1,6 +1,6 @@
 # Structured Reporting Crosswalks (PRISMA-ScR and Key RECORD-PE Items)
 
-**Manuscript:** *Ordered versus administered inpatient medications across electronic health record systems*  
+**Manuscript:** *Medication order–administration discordance and unverified eMAR pipelines distort clinical AI and EHR studies*  
 **Target Journal:** *npj Digital Medicine* (Article)
 
 ---
@@ -11,7 +11,7 @@ Following Tricco et al (*Ann Intern Med* 2018;169:467–473), items for the PMC 
 
 | Section | Item # | PRISMA-ScR Item | Reported Location |
 |---|---:|---|---|
-| **Title** | 1 | Identify the report as a scoping review (or clarify audit scope in title/methods). | Title (`Ordered versus administered inpatient medications across electronic health record systems`); Methods > Study design, data sources, and ethics (identifies computational reproducibility audit informed by PRISMA-ScR). |
+| **Title** | 1 | Identify the report as a scoping review (or clarify audit scope in title/methods). | Title (`Medication order–administration discordance and unverified eMAR pipelines distort clinical AI and EHR studies`); Methods > Study design, data sources, and ethics (identifies computational reproducibility audit informed by PRISMA-ScR). |
 | **Abstract** | 2 | Provide a structured summary including objectives, eligibility criteria, sources of evidence, charting methods, and results. | Abstract (unstructured single-paragraph summary per *npj Digital Medicine* style, ≤150 words, summarizing databases, audit scope, main findings, and operational implications). |
 | **Introduction** | 3 | Describe the rationale for the review in the context of what is already known. | Introduction (paragraphs 1–3). |
 | **Introduction** | 4 | Provide an explicit statement of the questions and objectives addressed. | Introduction (paragraph 4); Supplementary Note 5 (§1). |
@@ -42,7 +42,7 @@ Following Langan et al (*BMJ* 2018;363:k3532), key RECORD-PE reporting domains r
 
 | Domain | Key RECORD-PE Items | Reported Location |
 |---|---|---|
-| **Title & Abstract** | **1.a / 1.b:** Indicate use of routinely collected health data, database names, and coverage. | Title (`electronic health record systems`); Abstract (MIMIC-IV, NWICU, eICU-CRD; exact dataset versions and study calendar years detailed in Methods > Study design, data sources, and ethics). |
+| **Title & Abstract** | **1.a / 1.b:** Indicate use of routinely collected health data, database names, and coverage. | Title (`EHR studies`); Abstract (MIMIC-IV, NWICU, eICU-CRD; exact dataset versions and study calendar years detailed in Methods > Study design, data sources, and ethics). |
 | **Introduction** | **2–3:** Scientific background, rationale, and objectives. | Introduction (paragraphs 1–4). |
 | **Methods: Study Design & Setting** | **4–5:** Study design, setting, calendar-era rollout guardrails, and exit censoring. | Methods > Study design, data sources, and ethics & Toolkit audit and `rx2mar` architecture (MIMIC-IV 2008–2022 with `adm_yr_lo ≥ 2017`, NWICU 2020–2022, `[-6, 24)`-h and `[-6, 48)`-h windows, inclusive exit ≥24 h). |
 | **Methods: Participants & Linkage** | **6.1.a / 6.2 / 6.3:** Population selection, hospital-admission linkage across `poe`, `pharmacy`, `prescriptions`, `emar`, `emar_detail`, `icu.inputevents`, and `ed.pyxis`, plus quarantine rules. | Methods > Toolkit audit and `rx2mar` architecture & Discordance metrics; Supplementary Note 1. |

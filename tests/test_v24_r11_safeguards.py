@@ -15,6 +15,8 @@ SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 
 
 def _load(name: str, path: Path):
+    for opt_pkg in ("pycatch22", "torch", "lightgbm"):
+        pytest.importorskip(opt_pkg, reason=f"Optional replication dependency '{opt_pkg}' not installed; install `pip install -e .[replication]`")
     spec = importlib.util.spec_from_file_location(name, path)
     mod = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
@@ -28,19 +30,18 @@ def test_shared_subject_folds_arm_invariant():
     fm1 = m.make_shared_subject_folds(union_subjs, n_splits=5, seed=2024)
     fm2 = m.make_shared_subject_folds(list(reversed(union_subjs)) + [100, 101], n_splits=5, seed=2024)
     assert fm1 == fm2
-    fm = fm1
-    # Different arm subsets (different lengths and orderings) MUST map identically
+    # Independently constructed union permutations MUST assign identical fold indices for overlapping arms (closes P3-02!)
     arm_a = [s for s in union_subjs if s % 2 == 0]
     arm_c = [s for s in reversed(union_subjs) if s % 3 != 0]
     common = sorted(set(arm_a) & set(arm_c))
-    assert all(fm[s] == fm[s] for s in common)
-    assert set(fm.values()) == {0, 1, 2, 3, 4}
+    assert all(fm1[s] == fm2[s] for s in common)
+    assert set(fm1.values()) == {0, 1, 2, 3, 4}
     # Verify 60/20/20 disjointness for every outer fold
     for fi in range(5):
         va = (fi + 1) % 5
-        te_s = {s for s, f in fm.items() if f == fi}
-        va_s = {s for s, f in fm.items() if f == va}
-        tr_s = {s for s, f in fm.items() if f not in (fi, va)}
+        te_s = {s for s, f in fm1.items() if f == fi}
+        va_s = {s for s, f in fm1.items() if f == va}
+        tr_s = {s for s, f in fm1.items() if f not in (fi, va)}
         assert te_s.isdisjoint(va_s) and te_s.isdisjoint(tr_s) and va_s.isdisjoint(tr_s)
 
 

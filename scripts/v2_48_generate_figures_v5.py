@@ -505,22 +505,28 @@ def make_fig3() -> None:
     m4_hi_i = m4_hi_i[m4_hi_i["in_high_emar_era"] == 1].set_index("hadm_id")
     m4_ev_i = pd.read_parquet(WH / "mimic4_v2_clockA_events.parquet")
     m4_ev_i = m4_ev_i[m4_ev_i["drug_key"] == "insulin"].copy()
-    ex_ev_i = m4_ev_i["hadm_id"].map(m4_hi_i["exit_hr"])
-    m4_ev_i["emar_sched_hr"] = m4_ev_i["emar_sched_hr"].where(m4_ev_i["emar_sched_hr"] <= ex_ev_i + 1e-9, np.nan)
+    ex_ev_i_s = np.rint(m4_ev_i["hadm_id"].map(m4_hi_i["exit_hr"]).to_numpy(dtype=float) * 3600.0)
+    sched_s = np.rint(m4_ev_i["emar_sched_hr"].to_numpy(dtype=float) * 3600.0)
+    m4_ev_i["emar_sched_hr"] = m4_ev_i["emar_sched_hr"].where(sched_s <= ex_ev_i_s, np.nan)
     m4_ev_i["t0"] = np.where(
         m4_ev_i["admin24"] == 1,
         m4_ev_i["first_admin_24h"],
         m4_ev_i["emar_sched_hr"].where(m4_ev_i["emar_sched_hr"].notna(), m4_ev_i["rx_start_hr"]),
     )
     m4_lb_i = pd.read_parquet(WH / "mimic4_v2_clockA_labs.parquet")
-    m4_lb_i = m4_lb_i[(m4_lb_i["lab_type"] == "glu") & (m4_lb_i["hrs"] <= (m4_lb_i["hadm_id"].map(m4_hi_i["exit_hr"]) + 1e-9))]
+    m4_lb_i = m4_lb_i[
+        (m4_lb_i["lab_type"] == "glu")
+        & (np.rint(m4_lb_i["hrs"].to_numpy(dtype=float) * 3600.0) <= np.rint(m4_lb_i["hadm_id"].map(m4_hi_i["exit_hr"]).to_numpy(dtype=float) * 3600.0))
+    ]
     ins_g = m4_lb_i.merge(
         m4_ev_i[["hadm_id", "rx_act24", "admin24", "t0"]].dropna(subset=["t0"]), on="hadm_id"
     )
+    ins_g["hrs_sec"] = np.rint(ins_g["hrs"].to_numpy(dtype=float) * 3600.0)
+    ins_g["t0_sec"] = np.rint(ins_g["t0"].to_numpy(dtype=float) * 3600.0)
     ins_pre = (
-        ins_g[(ins_g["hrs"] >= ins_g["t0"] - 6.0) & (ins_g["hrs"] < ins_g["t0"])]
+        ins_g[((ins_g["hrs_sec"] - ins_g["t0_sec"]) >= -6 * 3600) & (ins_g["hrs_sec"] < ins_g["t0_sec"])]
         .dropna(subset=["valuenum"])
-        .sort_values(["hrs", "valuenum"], kind="mergesort")
+        .sort_values(["hrs_sec", "valuenum"], kind="mergesort")
         .drop_duplicates(subset=["hadm_id"], keep="last")
         .set_index("hadm_id")
         .join(m4_hi_i[["insulin_emar_ss24"]], how="inner")

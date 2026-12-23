@@ -22,8 +22,11 @@ import pandas as pd
 
 
 def _to_strict_bool(values: np.ndarray | pd.Series, name: str = "flag") -> np.ndarray:
-    """Convert binary flag array strictly to bool, rejecting strings ('0'/'False'), NaNs, and non-binary floats."""
-    s = pd.Series(values)
+    """Convert 1-D binary flag array strictly to bool, rejecting strings ('0'/'False'), NaNs, multi-D arrays, and non-binary floats."""
+    raw_arr = np.asarray(values)
+    if raw_arr.ndim != 1:
+        raise ValueError(f"Binary indicator '{name}' must be 1-dimensional; got shape {raw_arr.shape}.")
+    s = pd.Series(raw_arr)
     if s.isna().any():
         raise ValueError(f"Binary indicator '{name}' contains missing/NaN values.")
     if pd.api.types.is_bool_dtype(s):
@@ -48,6 +51,17 @@ def _to_strict_bool(values: np.ndarray | pd.Series, name: str = "flag") -> np.nd
                 f"expected strictly bool or {{0, 1}}."
             )
     return out
+
+
+def _validate_equal_length(*named_arrays: Tuple[str, np.ndarray], **kw_arrays: np.ndarray) -> int:
+    """Ensure all 1-D arrays have identical length (prevents silent NumPy broadcasting — closes P1-15)."""
+    lengths = {name: len(arr) for name, arr in named_arrays}
+    for name, arr in kw_arrays.items():
+        lengths[name] = len(arr)
+    uniq = set(lengths.values())
+    if len(uniq) > 1:
+        raise ValueError(f"All input arrays must have identical length; got {lengths}.")
+    return next(iter(uniq)) if uniq else 0
 
 
 STATE_LABELS = {
@@ -144,11 +158,18 @@ def build_five_extraction_paradigms(
       P4_clean_emar_only:  Filtered eMAR given only (omitting ICU inputevents bypass)
       P5_rx2mar_reconciled:Cleaned eMAR given OR ICU inputevents (rx2mar v2.0 documented admin A*)
     """
-    r_new = np.asarray(rx_new_start, dtype=int)
-    r_act = np.asarray(rx_active, dtype=int)
-    icu = np.asarray(icu_inputevents, dtype=int)
-    em_raw = np.asarray(emar_any_raw, dtype=int)
-    em_cln = np.asarray(emar_clean_given, dtype=int)
+    r_new = _to_strict_bool(rx_new_start, "rx_new_start").astype(int)
+    r_act = _to_strict_bool(rx_active, "rx_active").astype(int)
+    icu = _to_strict_bool(icu_inputevents, "icu_inputevents").astype(int)
+    em_raw = _to_strict_bool(emar_any_raw, "emar_any_raw").astype(int)
+    em_cln = _to_strict_bool(emar_clean_given, "emar_clean_given").astype(int)
+    _validate_equal_length(
+        ("rx_new_start", r_new),
+        ("rx_active", r_act),
+        ("icu_inputevents", icu),
+        ("emar_any_raw", em_raw),
+        ("emar_clean_given", em_cln),
+    )
 
     return pd.DataFrame({
         "P1_rx_new_start": r_new,

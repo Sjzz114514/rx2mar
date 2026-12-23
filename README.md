@@ -1,4 +1,4 @@
-# `rx2mar` (`v2.1.3`)
+# `rx2mar` (`v2.1.4`)
 
 > **Research-oriented inpatient EHR medication exposure reconciliation & ascertainment auditing framework.**
 > Across MIMIC-IV (PostgreSQL), NWICU (CSV/gz), and in-memory DataFrames, `rx2mar` reconciles fragmented order, pharmacy, barcode eMAR, ICU infusion pump, and ED dispensing records into structured multi-channel events, cohort-level exposure tables, and automated ascertainment QC cards—sitting directly upstream of Cox regression, causal inference, or clinical prediction pipelines.
@@ -45,42 +45,54 @@ python -m rx2mar screen --drugs heparin,methylprednisolone,clopidogrel,haloperid
 python -m rx2mar screen --dual-hospital-same-dir --top 15
 ```
 
-### Steps 1–3 — Extract, Reconcile, and Audit on Any Cohort & Landmark Window
+### Steps 1–3 — Self-Contained In-Memory Quickstart & Database Extraction
+
+Run directly in memory without a database (or connect to MIMIC-IV PostgreSQL / local NWICU CSVs):
 
 ```python
+import pandas as pd
 import rx2mar
 
-# Connect to MIMIC-IV PostgreSQL (optional MIMIC-IV-ED is auto-skipped with a warning if absent) or local NWICU CSV directory
-db = rx2mar.connect_mimic4("host=localhost port=5432 dbname=mimiciv user=postgres")
+# Minimal self-contained synthetic cohort (no external DB needed)
+cohort_df = pd.DataFrame({
+    "hadm_id": [1, 2],
+    "subject_id": [101, 102],
+    "admittime": pd.to_datetime(["2020-01-01 00:00", "2020-01-02 00:00"]),
+    "exit_time": pd.to_datetime(["2020-01-04 00:00", "2020-01-05 00:00"]),
+    "in_high_emar_era": [1, 1],
+})
+prescriptions_df = pd.DataFrame({
+    "hadm_id": [1, 2],
+    "pharmacy_id": [10, 20],
+    "starttime": pd.to_datetime(["2020-01-01 01:00", "2020-01-02 01:00"]),
+    "stoptime": pd.to_datetime(["2020-01-01 12:00", "2020-01-02 12:00"]),
+    "drug": ["Magnesium Sulfate", "Magnesium Sulfate"],
+    "route": ["IV", "IV"],
+})
+emar_df = pd.DataFrame({
+    "hadm_id": [1, 2],
+    "pharmacy_id": [10, 20],
+    "charttime": pd.to_datetime(["2020-01-01 02:00", "2020-01-02 02:00"]),
+    "medication": ["Magnesium Sulfate", "Magnesium Sulfate"],
+    "event_txt": ["Administered", "Not Given"],
+    "route": ["IV", "IV"],
+})
+
+# Connect in memory (or use connect_mimic4(dsn) / connect_nwicu(data_dir))
+db = rx2mar.Rx2MarEngine.from_dataframes(prescriptions_df, emar_df, db_type="mimic4")
+events = db.extract_events(cohort_df, drugs=["magnesium_sulfate"], window=(-6, 24), exit_col="exit_time", route="iv")
+cohort_exp = rx2mar.reconcile_cohort(cohort_df, events, drugs=["magnesium_sulfate"], detailed=True)
+qc_card = rx2mar.audit_exposure(cohort_exp, cohort_df=cohort_df, in_high_emar_era_col="in_high_emar_era")
+
+# Vendor status timestamp forensics (Box 1 Step 3) & runtime SHA-256 asset verification
+ts_audit = rx2mar.audit_timestamp_semantics(emar_df, admissions_df=cohort_df.rename(columns={"exit_time": "dischtime"}), prescriptions_df=prescriptions_df)
+asset_check = rx2mar.verify_bundled_assets()
+```
+
+Or connect to MIMIC-IV PostgreSQL / local NWICU CSVs directly:
+```python
+# db = rx2mar.connect_mimic4("host=localhost port=5432 dbname=mimiciv user=postgres")
 # db = rx2mar.connect_nwicu("path/to/nwicu/data")
-
-# 1. Extract L1-cleaned, formulation-route-resolved events up to the 24h landmark (pre-outcome!)
-drugs = ["heparin", "methylprednisolone", "furosemide"]
-events = db.extract_events(
-    cohort_df,                          # unique id_col (e.g. hadm_id or stay_id), hadm_col, index_col
-    drugs=drugs,
-    window=(-6, 24),                    # exposure window ends at 24h landmark (before 24-72h outcomes!)
-    exit_col="exit_time",               # e.g., min(dischtime, deathtime); inclusive <= exit censoring (missing exits stay uncensored)
-    route="iv",                         # optional route restriction (Track 2A single-route default)
-)
-
-# 2. Aggregate to cohort-level exposure (always pass explicit `drugs=` to preserve 0-event drugs)
-cohort_exp = rx2mar.reconcile_cohort(
-    cohort_df, events, drugs=drugs,
-    detailed=False,                     # default 4-category: Concordant / Order_No_Observed_Admin /
-)                                       #   Admin_No_Matched_Rx / Unexposed (detailed=True adds 5-state)
-
-# 3. Automated Ascertainment & Exploratory Residual Diagnostic Card
-qc_card = rx2mar.audit_exposure(
-    cohort_exp,
-    cohort_df=cohort_df,
-    outcome_col="ev_hyperglu200_72",    # strict binary {0, 1} post-landmark outcome (24-72h)
-    covariates=["age_at_adm", "is_male", "icu_before_6h", "base_glu"],
-    subject_id_col="subject_id",        # patient-clustered sandwich SEs for residual diagnostics
-    anchor_year_group_col="anchor_year_group",  # native MIMIC-IV shifted-year calendar derivation
-    anchor_year_col="anchor_year",
-    admittime_col="admittime",
-)
 ```
 
 Or via CLI (using explicit numeric `--window-start` / `--window-end`):
@@ -103,7 +115,7 @@ python -m rx2mar reconcile --db mimic4 --dsn "host=localhost dbname=mimiciv user
 - **No universal milligram-equivalent dose conversion** across all 708 drugs (unambiguous single-row doses are preserved; conflicting multi-component detail rows are flagged via `dose_conflict_flag`).
 - **No silent clinical indication guessing** (Layer 4 clinical intent overlays remain explicit opt-in configs; Track 1 raw and Track 2A single-route rescue provenance are kept separate).
 - **Order-only databases (e.g., eICU-CRD)** cannot directly recover bedside execution; `rx2mar.qba` provides secondary quantitative bias & tipping-point sensitivity tools only.
-- **Interval & schema notes:** Intervals ending exactly at the lower window boundary count as overlapping (inclusive endpoint contact). The public engine treats missing `stoptime` as open-ended within the window (whereas the analytical warehouse helper `episodes.compute_active_order_flag` defaults to a 168-h cap). MIMIC-IV PostgreSQL uses 8 principal clinical tables plus `icu.d_items` and (when MIMIC-IV-ED is installed) `ed.edstays`. Legacy v1 `rx2mar.adapters` extractors were retired in `v2.1.3` (importable stubs redirect to `connect_mimic4` / `connect_nwicu`).
+- **Interval, schema & scope notes:** Intervals ending exactly at the lower window boundary count as overlapping (inclusive endpoint contact). Missing ICU infusion `endtime` defaults to `missing_icu_endtime="point"` (consistent across DataFrames and PostgreSQL `COALESCE(endtime, starttime)`; `"exclude"` and `"open"` are also supported explicitly). The public engine treats missing prescription `stoptime` as open-ended within the window (whereas the analytical warehouse helper `episodes.compute_active_order_flag` defaults to a 168-h cap). The core `pip install rx2mar` package provides reusable reconciliation, route-resolution, timestamp-semantics auditing (`audit_timestamp_semantics`), runtime SHA-256 verification (`verify_bundled_assets`), KDIGO AKI, Aalen–Johansen, landmark distortion, ANCOVA/TOST, and QBA primitives; full manuscript reproduction scripts live under `scripts/v2_*.py` (requiring optional `pip install -e ".[replication]"` for PyTorch/LightGBM/pycatch22 replications). MIMIC-IV PostgreSQL uses 8 principal clinical tables plus `icu.d_items` and (when MIMIC-IV-ED is installed) `ed.edstays`. Legacy v1 `rx2mar.adapters` extractors were retired in `v2.1.3` (importable stubs redirect to `connect_mimic4` / `connect_nwicu`).
 
 ---
 
@@ -122,6 +134,10 @@ python -m rx2mar reconcile --db mimic4 --dsn "host=localhost dbname=mimiciv user
 
 ## Installation & Verification
 ```bash
+# Core package + unit/regression tests
 pip install -e ".[dev]"
 pytest tests/ -v
+
+# Optional full manuscript replication dependencies (PyTorch, LightGBM, pycatch22)
+pip install -e ".[dev,replication]"
 ```

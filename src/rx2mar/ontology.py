@@ -1,5 +1,5 @@
 r"""
-rx2mar v2.1.2 Universal 5-Layer Structured Medication Dissection, Route Resolver & Lab Sanitizer.
+rx2mar v2.1.4 Universal 5-Layer Structured Medication Dissection, Route Resolver & Lab Sanitizer.
 
 Architecture (Universal Drug-Agnostic Core L1-L3 + Optional Human-Adjudicated L4 Profiles + L5 Execution):
   - Layer 1 (`classify_clinical_role`): Structured non-therapeutic / circuit / carrier / pre-admission guard
@@ -18,6 +18,7 @@ Architecture (Universal Drug-Agnostic Core L1-L3 + Optional Human-Adjudicated L4
 from __future__ import annotations
 
 from dataclasses import dataclass
+import hashlib
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Set, Tuple
 import json
@@ -28,34 +29,38 @@ import pandas as pd
 
 # ---- Layer 1: Universal Non-Therapeutic / Circuit / Pre-Admission Structured Constants ----
 NON_THER_ROUTES = {
-    "dialys", "dialysis", "replace", "dwell", "lock", "intra-catheter", "intracatheter",
+    "dialys", "dialysis", "dialysate", "replace", "dwell", "lock", "intra-catheter", "intracatheter",
     "irr", "irrigation", "flush", "cath", "impella", "ecmo", "iabp", "crrt",
 }
 NON_THER_ADMIN_TYPES = {"iv flush", "tpn", "pacu-only order"}
 NON_THER_ICU_ORDERCATS = {"16-pre admission/non-icu", "12-parenteral nutrition"}
 BLINDED_STUDY_DRUG_RE = re.compile(
     r"(?:\bstudy[\s\-_]+(?:drug|drig|med(?:ication)?|control|product|protocol|vaccine|agent|arm|bolus|infusion|dose|drip)\b|"
+    r"\bblinded[\s\-_]+(?:(?:trial|study|rct|research)[\s\-_]+)?(?:drug|med(?:ication)?|agent|product|arm|infusion|dose)\b|"
+    r"\bclinical[\s\-_]+trial[\s\-_]+(?:drug|med(?:ication)?|agent|product)\b|"
     r"\binvestigational\b|(?:\b|^)inv[\s\-_]+(?:\*nf\*[\s\-_]*)?[a-z0-9]|"
     r"^\s*inv\s*$|placeb\w*|plcebo\w*|pacebo\w*|placbo\w*|palcebo\w*)",
     re.I,
 )
 CIRCUIT_FLUSH_TEXT_RE = re.compile(
-    r"(?:\biv\s*flush\b|\bflush\b|\block\b|\bdwell\b|crrt|prismasate|acd-?a|sodium\s+citrate\s+4%|"
+    r"(?:\biv\s*flush\b|\bflush\b|\block\b|\bdwell\b|\bdialysate\b|\bdialysis\s+solution\b|"
+    r"\bcatheter\s+irrigation\b|\birrigation\b|\bleft\s+ventricle\b|"
+    r"crrt|prismasate|acd-?a|sodium\s+citrate\s+4(?:%|\b)|"
     r"machine\s+priming|\bpriming\b|hemodialysis|peritoneal\s+dialysis|impella|\biabp\b|\becmo\b|prefilter|circuit|"
     r"pharmacy\s+to\s+dose|\binsulin\s+pump\b|amnioinfusion|gastric\s+meds|"
     r"medical\s+supplies|gauze|dressing|swab|"
-    r"\b100\s*units?(?:\s*/\s*ml)?\s*(?:iv\s*)?syr|"
-    r"1000\s*units?\s*/\s*500|2000\s*units?\s*/\s*1,?000)",
+    r"1000\s*(?:u|units?)\s*/\s*500|2000\s*(?:u|units?)\s*/\s*1,?000)",
     re.I,
 )
-HEPARIN_10U_FLUSH_RE = re.compile(r"\b10\s*units?\s*/\s*ml", re.I)
+HEPARIN_100U_SYR_RE = re.compile(r"\b100\s*(?:u|units?)(?:\s*/\s*ml)?\s*(?:iv\s*)?syr", re.I)
+HEPARIN_10U_FLUSH_RE = re.compile(r"\b10\s*(?:u|units?)\s*/\s*ml\b", re.I)
 HEPARIN_FLUSH_CONTEXT_RE = re.compile(r"(?:heparin|lock|flush|catheter|line|port|syr)", re.I)
 EMPTY_SYRINGE_RE = re.compile(r"\bempty\s+syringe\b", re.I)
 SYRINGE_SUPPLY_RE = re.compile(
     r"(?:pen\s+needle|\bneedle\b|u-?100.*syringe|empty\s+syringe)",
     re.I,
 )
-NON_IV_NEGATION_RE = re.compile(r"\bnon[\s\-_]*iv\b", re.I)
+NON_IV_NEGATION_RE = re.compile(r"\b(?:non|not|no)[\s\-_]+(?:for[\s\-_]+)?iv\b", re.I)
 
 # ---- Layer 2: Structured Route Dictionaries (Exact Enums FIRST, Word-Bounded Fallbacks LAST!) ----
 EXACT_IV_ROUTES = {
@@ -94,13 +99,14 @@ ROUTE_IV_RE = re.compile(
     re.I,
 )
 ROUTE_SC_RE = re.compile(
-    r"(?:\bsc\b|\bsq\b|\bsubq\b|\bsubcut\b|subcutaneous|insulin\s+sc|5,?000\s*units?\s*/\s*(?:ml|0\.5\s*ml))",
+    r"(?:\bsc\b|\bsq\b|\bsubq\b|\bsubcut\b|subcutaneous|insulin\s+sc|(?<![\d,])5,?000\s*(?:u|units?)\s*/\s*(?:ml|0\.5\s*ml))",
     re.I,
 )
 ROUTE_ENTERAL_RE = re.compile(
-    r"(?:\bpo\b|\boral\b|\bng\b|\bog\b|\bpeg\b|gtube|jtube|\benteral\b|\btablet\b|\bcapsule\b|oral\s+syr|dose\s*pack|\bdspk\b|\btbtq\b|\bpack\b|packet)",
+    r"(?:\bpo\b|\boral\b|\bng\b|\bog\b|\bpeg\b|gtube|jtube|\benteral\b|\btablet\b|\bcapsule\b|oral\s+(?:sol\w*|susp\w*|syr\w*)|dose\s*pack|\bdspk\b|\btbtq\b|\bpack\b|packet)",
     re.I,
 )
+EXPLICIT_ORAL_FORM_RE = re.compile(r"(?:\boral\s+(?:solution|suspension|syrup|liquid|concentrate)\b|\btablet\b|\bcapsule\b|\bpo\b)", re.I)
 ROUTE_IM_RE = re.compile(r"(?:\bim\b|intramuscular)", re.I)
 # STRICT WORD BOUNDARIES on \botic\b and \bear\b so 'Iso-Osmotic' and 'Clear' NEVER trigger topical_other!
 ROUTE_TOPICAL_RE = re.compile(
@@ -112,12 +118,12 @@ ROUTE_TOPICAL_RE = re.compile(
 
 # Product-description & administration_type fallbacks for multi-route Heparin
 HEPARIN_IV_PROD_RE = re.compile(
-    r"(?:heparin\s+iv\s+(?:infusion|bolus)|25,?000\s*units?|12,?500\s*units?|30,?000\s*units?|"
+    r"(?:heparin\s+iv\s+(?:infusion|bolus)|\biv\s+(?:infusion|bolus|drip)\b|(?<![\d,])25,?000\s*(?:u|units?)|(?<![\d,])12,?500\s*(?:u|units?)|(?<![\d,])30,?000\s*(?:u|units?)|"
     r"\biv\s*solp\b|prem[ix]+.*(?:d5w|0\.45|0\.9|nacl)|drip|\binfusion\b|bolus\s*from\s*bag)",
     re.I,
 )
 HEPARIN_SC_PROD_RE = re.compile(
-    r"(?:5,?000\s*units?\s*/\s*(?:ml|0\.5\s*ml)|7,?500\s*units?|subcut|subq|vial.*5,?000|5,?000\s*units?.*vial|prophylaxis)",
+    r"(?:(?<![\d,])5,?000\s*(?:u|units?)\s*/\s*(?:ml|0\.5\s*ml)|(?<![\d,])7,?500\s*(?:u|units?)|subcut|subq|vial.*(?<![\d,])5,?000|(?<![\d,])5,?000\s*(?:u|units?).*vial|prophylaxis)",
     re.I,
 )
 HEPARIN_FLUSH_PROD_RE = CIRCUIT_FLUSH_TEXT_RE
@@ -177,27 +183,35 @@ def classify_clinical_role(
     r_tokens = {tok.strip() for tok in r_low.split("|") if tok.strip()}
     at_tokens = {tok.strip() for tok in at_low.split("|") if tok.strip()}
     dt_tokens = {tok.strip() for tok in dt_low.split("|") if tok.strip()}
+    # Normalize underscores to spaces (preserving '/' for concentration units like '10 U/mL', P0-02!)
     comb = f"{d_str} {p_str} {r_low} {at_low}".strip()
+    comb_norm = re.sub(r"_+", " ", comb)
 
     if oc_low == "16-pre admission/non-icu":
         return "pre_admission"
     if oc_low == "12-parenteral nutrition" or ("tpn" in at_tokens) or ("base" in dt_tokens):
         return "carrier_tpn_additive"
-    if BLINDED_STUDY_DRUG_RE.search(comb):
+    if BLINDED_STUDY_DRUG_RE.search(comb_norm):
         return "blinded_study_drug"
     if (r_tokens & NON_THER_ROUTES) or (at_tokens & NON_THER_ADMIN_TYPES):
         return "flush_circuit"
-    if "medical supplies" in dt_low or "peritoneal dialysis" in dt_low:
+    if "medical supplies" in dt_low or "peritoneal dialysis" in dt_low or "dialysate" in dt_low:
         return "flush_circuit"
-    if CIRCUIT_FLUSH_TEXT_RE.search(comb):
+    if CIRCUIT_FLUSH_TEXT_RE.search(comb_norm):
         return "flush_circuit"
-    if HEPARIN_10U_FLUSH_RE.search(comb) and HEPARIN_FLUSH_CONTEXT_RE.search(comb):
+    if HEPARIN_100U_SYR_RE.search(comb_norm) and re.search(r"\bheparin\b", comb_norm, re.I):
         return "flush_circuit"
-    if EMPTY_SYRINGE_RE.search(comb):
+    if HEPARIN_10U_FLUSH_RE.search(comb_norm) and HEPARIN_FLUSH_CONTEXT_RE.search(comb_norm):
         return "flush_circuit"
-    if SYRINGE_SUPPLY_RE.search(comb):
-        # Narrow U-500 exception ONLY for filled U-500 syringe (NEVER empty syringe / placebo / CRRT / flush!)
-        if re.search(r"\bu-?500\b", comb, re.I) and re.search(r"\binsulin\b", comb, re.I):
+    if EMPTY_SYRINGE_RE.search(comb_norm):
+        return "flush_circuit"
+    if SYRINGE_SUPPLY_RE.search(comb_norm):
+        # Narrow U-500 exception ONLY for filled U-500 insulin syringe (NEVER pen needle or empty syringe!)
+        if (
+            re.search(r"\bu-?500\b", comb_norm, re.I)
+            and re.search(r"\binsulin\b", comb_norm, re.I)
+            and not re.search(r"\b(?:needle|empty)\b", comb_norm, re.I)
+        ):
             return "therapeutic"
         return "flush_circuit"
     return "therapeutic"
@@ -275,6 +289,8 @@ def _resolve_route_with_source(
 
     # Step 4: Structured `administration_type` & NWICU therapeutic `drug_type` hints
     if at_low:
+        if NON_IV_NEGATION_RE.search(at_low):
+            return "unresolved_ambiguous", "unresolved"
         if "transdermal" in at_low or "epidural" in at_low or re.search(r"\bppd\b", at_low):
             return "topical_other", "structured"
         if "insulin sc" in at_low:
@@ -295,9 +311,12 @@ def _resolve_route_with_source(
             return "iv", "structured"
 
     # Step 5: Same-event product/salt-form physical fallback
-    # Negation guard protects 'Non IV' text in medication/product descriptions (C05).
+    # Negation guard protects 'Non IV' / 'Not IV' / 'No IV' text in medication/product descriptions (P1-06).
     if NON_IV_NEGATION_RE.search(combined_prod):
         return "unresolved_ambiguous", "unresolved"
+    # Explicit oral dosage forms (e.g., 'Oral solution, 1 mg/100 mL') MUST beat generic `/100 ml` IV volume hints!
+    if EXPLICIT_ORAL_FORM_RE.search(combined_prod):
+        return "enteral", "text_fallback"
     # Explicit topical dosage forms (enema/ophth/cream/oint/patch/neb/inhal/nasal/otic) MUST beat generic `/100 ml` volume hints!
     if "heparin" in comb_low:
         if HEPARIN_IV_PROD_RE.search(combined_prod):
@@ -481,13 +500,16 @@ INPATIENT_PAR_UNSPEC_CLINICAL_PRIOR: Dict[str, str] = {
 
 # Dynamically merge the complete FDA-derived single-route dictionary from packaged data/ or configs/
 def _load_dualtrack_cfg() -> Optional[dict]:
+    from importlib import resources
+    pkg_file = None
     try:
-        from importlib import resources
-        pkg_file = resources.files("rx2mar").joinpath("data", "formulary_atc_dualtrack_v21.json")
-        if pkg_file.is_file():
-            return json.loads(pkg_file.read_text(encoding="utf-8"))
+        cand = resources.files("rx2mar").joinpath("data", "formulary_atc_dualtrack_v21.json")
+        if cand.is_file():
+            pkg_file = cand
     except Exception:
-        pass
+        pkg_file = None
+    if pkg_file is not None:
+        return json.loads(pkg_file.read_text(encoding="utf-8"))
     fallback = Path(__file__).resolve().parents[2] / "configs" / "formulary_atc_dualtrack_v21.json"
     if fallback.exists():
         return json.loads(fallback.read_text(encoding="utf-8"))
@@ -632,7 +654,7 @@ def sanitize_lab_values(
 
 HEMOLYSIS_POS_RE = re.compile(r"hemol[yz]", re.I)
 HEMOLYSIS_NEG_RE = re.compile(
-    r"(not[- ]+hemol[yz]|no\s+hemol[yz]|non-?hemol[yz]|without\s+hemol|"
+    r"(not[- ]+hemol[yz]|no\s+(?:evidence\s+of\s+)?hemol[yz]|non-?hemol[yz]|without\s+(?:evidence\s+of\s+)?hemol|"
     r"hemol[yz]\w*\s+(?:is\s+|was\s+)?not\s+(?:detected|present|seen|observed|noted)|"
     r"negative\s+for\s+hemol[yz]|"
     r"qns\s+to\s+(?:check|verify)\s+(?:for\s+)?hemol|"
@@ -645,10 +667,10 @@ def is_hemolyzed_comment(comment: Optional[str]) -> bool:
     """
     Sentence-level negation-aware hemolysis detector for laboratory comments (e.g., MIMIC-IV K+).
     Preserves verified non-hemolyzed specimens (`specimen not hemolyzed`, `hemolysis not detected`,
-    `no hemolysis present`, `qns to check hemolysis`) while flagging genuinely hemolyzed specimens
-    even inside mixed comments (`not hemolyzed on repeat; initial grossly hemolyzed`).
+    `no hemolysis present`, `no evidence of hemolysis`, `qns to check hemolysis`) while flagging genuinely
+    hemolyzed specimens even inside mixed comments (`not hemolyzed on repeat; initial grossly hemolyzed`).
     """
-    if not comment or (isinstance(comment, float) and np.isnan(comment)):
+    if comment is None or pd.isna(comment):
         return False
     txt = str(comment).strip()
     if not txt or not HEMOLYSIS_POS_RE.search(txt):
@@ -737,25 +759,29 @@ class DrugSpecV2:
         if not ing.any():
             return ing, route_status
 
-        sub_idx = idx[ing]
+        pos_idx = np.flatnonzero(ing.to_numpy())
+        r_arr = r_ser.to_numpy()
+        p_arr = p_ser.to_numpy()
+        s_arr = s.to_numpy()
+        i_arr = i_ser.to_numpy()
+        oc_arr = oc_ser.to_numpy()
+        dt_arr = dt_ser.to_numpy()
+        at_arr = at_ser.to_numpy()
+        rs_arr = route_status.to_numpy(copy=True)
         if use_dual_track:
-            resolved = [
-                resolve_route_dual_track(
-                    r_ser.loc[k], p_ser.loc[k], s.loc[k], bool(i_ser.loc[k]),
-                    icu_ordercat=oc_ser.loc[k], drug_type=dt_ser.loc[k], admin_type=at_ser.loc[k],
+            for pos in pos_idx:
+                rs_arr[pos] = resolve_route_dual_track(
+                    r_arr[pos], p_arr[pos], s_arr[pos], bool(i_arr[pos]),
+                    icu_ordercat=oc_arr[pos], drug_type=dt_arr[pos], admin_type=at_arr[pos],
                     apply_clinical_priors=apply_clinical_priors,
                 )[1]
-                for k in sub_idx
-            ]
         else:
-            resolved = [
-                resolve_route_category(
-                    r_ser.loc[k], p_ser.loc[k], s.loc[k], bool(i_ser.loc[k]),
-                    icu_ordercat=oc_ser.loc[k], drug_type=dt_ser.loc[k], admin_type=at_ser.loc[k],
+            for pos in pos_idx:
+                rs_arr[pos] = resolve_route_category(
+                    r_arr[pos], p_arr[pos], s_arr[pos], bool(i_arr[pos]),
+                    icu_ordercat=oc_arr[pos], drug_type=dt_arr[pos], admin_type=at_arr[pos],
                 )
-                for k in sub_idx
-            ]
-        route_status.loc[sub_idx] = resolved
+        route_status = pd.Series(rs_arr, index=idx, dtype="object")
 
         non_ther = {"topical_other", "flush_circuit", "carrier_tpn_additive", "pre_admission", "blinded_study_drug"}
         if self.required_route == "any_systemic":
@@ -771,6 +797,19 @@ class DrugSpecV2:
         else:
             raise ValueError(f"Unsupported required_route: {self.required_route!r}")
 
+        # Enforce DrugSpecV2.allowed_routes_regex when specified (closes P1-07!)
+        if self.allowed_routes_regex:
+            allowed_re = re.compile(self.allowed_routes_regex, re.I)
+            resolved_sys = {"iv", "sc", "enteral", "im"}
+            ok_allowed = np.zeros(len(s_arr), dtype=bool)
+            for pos in pos_idx:
+                rs_v = str(rs_arr[pos]) if pd.notna(rs_arr[pos]) else ""
+                raw_v = str(r_arr[pos]) if pd.notna(r_arr[pos]) else ""
+                ok_allowed[pos] = bool(allowed_re.search(rs_v)) or (
+                    rs_v in resolved_sys and bool(allowed_re.search(raw_v))
+                )
+            ok_route = ok_route & pd.Series(ok_allowed, index=idx, dtype=bool)
+
         return (ing & ok_route), route_status
 
 
@@ -779,15 +818,31 @@ class DrugOntologyV2:
 
     def __init__(self, raw: Dict) -> None:
         self.raw = raw
-        self.version: str = raw.get("version", "2.0.0")
+        self.version: str = raw.get("version", "2.1.4")
         self.drugs: Dict[str, DrugSpecV2] = {}
         for section in ("showcase_drugs", "supplementary_icu_probes"):
             for key, cfg in raw.get(section, {}).items():
+                inc_re = cfg["include_regex"]
+                exc_re = cfg.get("exclude_regex")
+                # v2.1.4 runtime lexical/numeric boundary hardening for KCl without altering locked drug_ontology_v2.json (P1-07)
+                if key == "potassium_chloride_replacement":
+                    inc_re = inc_re.replace(
+                        "k-?dur|klor-?con|micro-?k|k-?tab",
+                        r"\bk-?dur\b|\bklor-?con\b|\bmicro-?k\b|\bk-?tab\b",
+                    )
+                    if exc_re:
+                        exc_re = exc_re.replace(
+                            r"(?:20|40)\s*meq",
+                            r"(?<!\d)(?:20|40)\s*meq",
+                        ).replace(
+                            r"(?:10|20|30|40)\s*meq",
+                            r"(?<!\d)(?:10|20|30|40)\s*meq",
+                        )
                 self.drugs[key] = DrugSpecV2(
                     name=key,
                     role=cfg.get("role", section),
-                    include_regex=cfg["include_regex"],
-                    exclude_regex=cfg.get("exclude_regex"),
+                    include_regex=inc_re,
+                    exclude_regex=exc_re,
                     required_route=cfg.get("required_route", "any_systemic"),
                     allowed_routes_regex=cfg.get("allowed_routes_regex"),
                 )
@@ -823,10 +878,11 @@ def clean_formulary_token(raw_label: Optional[str]) -> Optional[str]:
     s = str(raw_label).strip().lower()
     if not s or len(s) < 3:
         return None
-    # Strip leading symbols/brackets and dosage tokens
+    # Strip leading symbols/brackets, dosage tokens, and standalone trailing route suffixes ('Heparin IV' -> 'heparin')
     s = re.sub(r"^\*+\s*", "", s)
     s = re.sub(r"\([^)]*\)", " ", s)
     s = re.split(r"\b\d+(?:\.\d+)?\s*(?:mg|mcg|g|gm|ml|meq|unit|units|%|mmol|hr)\b", s)[0]
+    s = re.sub(r"\s+(?:iv|ivpb|ivp|po|sc|sq|subq|subcut|im|oral)\s*$", "", s.strip(), flags=re.I)
     s = re.sub(r"[^a-z0-9/\-\s]", " ", s)
     tok = re.sub(r"\s+", "_", s.strip()).strip("_-/")
     if not tok or tok in FORMULARY_NOISE_TOKENS:
@@ -839,3 +895,38 @@ def clean_formulary_token(raw_label: Optional[str]) -> Optional[str]:
     if first_word in TRUNCATED_TYPO_MAP:
         return TRUNCATED_TYPO_MAP[first_word]
     return tok
+
+
+BUNDLED_ASSET_SHA256_LF: Dict[str, str] = {
+    "drug_ontology_v2.json": "ebca22455b685d35d57cbb6ee973dafc9c9d7445b9491192699f3e8cc7654714",
+    "formulary_atc_dualtrack_v21.json": "19316cdcea2f7464b59d9387e031b5d514fc251df7d9871407200ad7713c0709",
+    "formulary_risk_atlas_v214.csv": "15d3a443bb3dc4a200ccba8397c7a7e4534cd1a990115f6236b3e3224c731f42",
+}
+
+
+def verify_bundled_assets() -> Dict[str, Dict[str, object]]:
+    """Runtime LF-normalized SHA-256 verification of all bundled rx2mar ontology, ATC, and atlas assets."""
+    from importlib import resources
+    report: Dict[str, Dict[str, object]] = {}
+    for fname, expected in BUNDLED_ASSET_SHA256_LF.items():
+        raw_bytes: Optional[bytes] = None
+        src = ""
+        try:
+            pkg_file = resources.files("rx2mar").joinpath("data", fname)
+            if pkg_file.is_file():
+                raw_bytes = pkg_file.read_bytes()
+                src = "package_data"
+        except Exception:
+            pass
+        if raw_bytes is None:
+            fb = Path(__file__).resolve().parents[2] / "configs" / fname
+            if fb.exists():
+                raw_bytes = fb.read_bytes()
+                src = "configs_fallback"
+        if raw_bytes is None:
+            report[fname] = {"ok": False, "source": "missing", "sha256_lf": None, "expected": expected}
+            continue
+        norm_bytes = raw_bytes.replace(b"\r\n", b"\n")
+        got = hashlib.sha256(norm_bytes).hexdigest()
+        report[fname] = {"ok": got == expected, "source": src, "sha256_lf": got, "expected": expected}
+    return report

@@ -1,18 +1,7 @@
 """
-rx2mar v2.0 Clinical Outcomes, Competing Risks (Aalen-Johansen), Exact Decimal KDIGO AKI,
+rx2mar v2.1.4 Clinical Outcomes, Competing Risks (Aalen-Johansen), Exact Decimal KDIGO AKI,
 Common-Population Landmark Association Distortion (G-Computation + OW Sensitivity),
 and Clock A Pharmacodynamic Triangulation.
-
-Directly implements all biostatistical fixes from the independent senior-editor audit:
-1. Exact Decimal arithmetic for rolling 48-hour KDIGO 2012 Creatinine AKI (eliminating
-   IEEE-754 float failures such as `0.7 - 0.4 < 0.3`).
-2. Nonparametric Aalen-Johansen Cumulative Incidence Functions accounting for competing
-   inpatient discharge alive and inpatient death.
-3. Common-population G-computation standardized Risk Difference distortion (ΔRD, PRIMARY),
-   standardized RR and paired Δlog(OR) (secondary), and scale-invariant Overlap Weighting
-   (sensitivity), with full subject-clustered bootstrap refitting all nuisance models inside
-   every resample!
-4. Clock A baseline-adjusted ANCOVA + TOST equivalence testing for `01 vs 11`.
 """
 from __future__ import annotations
 
@@ -22,14 +11,20 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 import statsmodels.api as sm
+from .episodes import _to_strict_bool
 
 
-def _to_dec(x) -> Decimal:
-    """Convert numeric or string creatinine value to exact Decimal without 4-decimal rounding (C11)."""
+def _to_dec(x, *, from_float32: bool = False) -> Decimal:
+    """
+    Convert numeric or string creatinine value to exact Decimal without 4-decimal rounding.
+    Preserves decimal precision for np.float32 inputs via 6-significant-digit decimal formatting (closes P1-13).
+    """
     if isinstance(x, Decimal):
         return x
     if isinstance(x, str):
         return Decimal(x.strip())
+    if from_float32 or (isinstance(x, np.floating) and x.dtype == np.float32):
+        return Decimal(f"{float(x):.6g}")
     return Decimal(str(float(x)))
 
 
@@ -39,6 +34,7 @@ def compute_kdigo_creatinine_aki_decimal(
     time_col: str = "hrs",
     val_col: str = "valuenum",
     prior_base_cr_series: Optional[pd.Series] = None,
+    prior_base_time_series: Optional[pd.Series] = None,
     exit_hr_series: Optional[pd.Series] = None,
     window_lo: float = 24.0,
     window_hi: float = 168.0,
@@ -50,16 +46,14 @@ def compute_kdigo_creatinine_aki_decimal(
     using exact Decimal arithmetic and STRICTLY PRIOR lookback comparisons (zero future leakage!).
 
     Rules (KDIGO 2012):
+      - Nonpositive (<= 0) creatinine values are rejected prior to calculation (closes P1-13).
       - Stage 1+: (SCr(t) - min_{s in [t-48h, t)} SCr(s) >= 0.3 mg/dL)
                   OR (SCr(t) >= 1.5 * min_{s in [t-168h, t)} SCr(s))
       - Stage 2+: (SCr(t) >= 2.0 * min_{s in [t-168h, t)} SCr(s))
                   OR (SCr(t) >= 4.0 mg/dL with acute rise >= 0.3 or >= 1.5x prior 7d min)
-      - Pre-landmark AKI flag: whether KDIGO Stage 1+ occurred at t <= window_lo using ONLY
-        strictly prior measurements `ts[j] < ts[i]` (NEVER a later low creatinine!).
-      - If `exit_hr_series` is supplied, measurements with `t > exit_hr` are excluded so
-        post-discharge labs never trigger inpatient AKI.
-      - `prior_base_cr_series` (if supplied) MUST be a strictly pre-admission baseline (`t < 0`);
-        it is combined with the rolling strictly-prior 7-day minimum via `min(prior_base, min_7d)`.
+      - If `prior_base_cr_series` is supplied, its string/numeric value is converted via `_to_dec` and
+        validated `> 0`. When `prior_base_time_series` (hours relative to admission, <= 0) is also supplied,
+        the external baseline is strictly enforced within `[ti - 168h, ti)` (`0 < ti - base_t <= 168h`).
     """
     empty_df = pd.DataFrame(
         columns=["pre_landmark_aki", "aki_stage1_plus", "aki_stage2_plus", "aki_first_time_hr", "n_post_cr"],
@@ -76,20 +70,39 @@ def compute_kdigo_creatinine_aki_decimal(
     work = cr_df[[hadm_col, time_col, val_col]].copy()
     work["_t_num"] = pd.to_numeric(work[time_col], errors="coerce")
     work["_v_num"] = pd.to_numeric(work[val_col], errors="coerce")
-    work = work[work[hadm_col].notna() & work["_t_num"].notna() & np.isfinite(work["_t_num"]) & work["_v_num"].notna() & np.isfinite(work["_v_num"])].copy()
+    work = work[
+        work[hadm_col].notna()
+        & work["_t_num"].notna()
+        & np.isfinite(work["_t_num"])
+        & work["_v_num"].notna()
+        & np.isfinite(work["_v_num"])
+        & (work["_v_num"] > 0.0)
+    ].copy()
     if work.empty:
         return empty_df
     work = work.sort_values([hadm_col, "_t_num"], kind="mergesort")
     ext_base_src = prior_base_cr_series if prior_base_cr_series is not None else base_cr_series
     base_map = ext_base_src.to_dict() if ext_base_src is not None else {}
+    base_t_map = prior_base_time_series.to_dict() if prior_base_time_series is not None else {}
     exit_map = exit_hr_series.to_dict() if exit_hr_series is not None else {}
 
+    val_is_f32 = cr_df[val_col].dtype == np.float32
+    base_is_f32 = ext_base_src is not None and getattr(ext_base_src, "dtype", None) == np.float32
     out_rows = []
     for hid, grp in work.groupby(hadm_col, sort=False):
         ts = grp["_t_num"].to_numpy(dtype=float)
-        vs = [_to_dec(v) for v in grp[val_col].tolist()]
+        vs = [_to_dec(v, from_float32=val_is_f32) for v in grp[val_col].tolist()]
         b_raw = base_map.get(hid, np.nan)
-        ext_base_d = _to_dec(b_raw) if pd.notna(b_raw) and b_raw > 0 else None
+        ext_base_d = None
+        if pd.notna(b_raw):
+            try:
+                cand_d = _to_dec(b_raw, from_float32=base_is_f32)
+                if cand_d > Decimal("0"):
+                    ext_base_d = cand_d
+            except Exception:
+                ext_base_d = None
+        b_t_raw = base_t_map.get(hid, np.nan)
+        ext_base_t = float(b_t_raw) if (pd.notna(b_t_raw) and np.isfinite(float(b_t_raw))) else 0.0
         ex_hr = exit_map.get(hid, np.inf)
         if pd.isna(ex_hr):
             ex_hr = np.inf
@@ -119,9 +132,9 @@ def compute_kdigo_creatinine_aki_decimal(
                             min_48 = vj
                 j -= 1
 
-            # Combine with strictly pre-admission baseline if provided (only valid within 7 days of admission)
+            # Combine with strictly pre-admission baseline only when within 7 days of `ext_base_t` (closes P1-13!)
             ref_7d = min_7d
-            if ext_base_d is not None and ti <= 168.0 + 1e-9:
+            if ext_base_d is not None and (ti > ext_base_t) and ((ti - ext_base_t) <= 168.0 + 1e-9):
                 ref_7d = ext_base_d if ref_7d is None else min(ref_7d, ext_base_d)
 
             rise_48 = (min_48 is not None) and ((vi - min_48) >= d03)
@@ -168,6 +181,8 @@ def aalen_johansen_cif(
     """
     t = np.asarray(times, dtype=float)
     s_raw = np.asarray(status, dtype=float)
+    if not (np.isfinite(horizon) and float(horizon) >= 0.0):
+        raise ValueError(f"horizon must be finite and nonnegative, got {horizon!r}")
     if len(t) != len(s_raw):
         raise ValueError("times and status must have identical length.")
     if len(t) > 0:
@@ -360,9 +375,9 @@ def paired_landmark_distortion(
     sd = np.where(X_raw.std(axis=0) > 1e-9, X_raw.std(axis=0), 1.0)
     X_std = (X_raw - mu) / sd
 
-    y = work[outcome_col].astype(float).to_numpy()
-    r = work[rx_col].astype(float).to_numpy()
-    a = work[admin_col].astype(float).to_numpy()
+    y = _to_strict_bool(work[outcome_col], outcome_col).astype(float)
+    r = _to_strict_bool(work[rx_col], rx_col).astype(float)
+    a = _to_strict_bool(work[admin_col], admin_col).astype(float)
     sids = work[subject_col].to_numpy()
     n_uniq_clusters = int(len(np.unique(sids)))
     if (
@@ -373,8 +388,22 @@ def paired_landmark_distortion(
     ):
         return {"n": len(work), "n_patients": n_uniq_clusters, "error": "unidentifiable_exposure_or_outcome"}
 
-    p1_r, p0_r, rd_r, lrr_r, lor_r = _fit_logit_gcomp(y, r, X_std)
-    p1_a, p0_a, rd_a, lrr_a, lor_a = _fit_logit_gcomp(y, a, X_std)
+    des_r_full = np.column_stack([np.ones(len(y)), r, X_std])
+    des_a_full = np.column_stack([np.ones(len(y)), a, X_std])
+    b_r_init, se_r_init, ok_r = _fast_logit_irls(y, des_r_full)
+    b_a_init, se_a_init, ok_a = _fast_logit_irls(y, des_a_full)
+    # Apply identical separation & identification guard to full-sample point fits as bootstrap resamples (closes P1-12!)
+    if (
+        not ok_r or not ok_a
+        or not np.all(np.isfinite(b_r_init)) or not np.all(np.isfinite(b_a_init))
+        or abs(float(b_r_init[1])) >= 10.0 or abs(float(b_a_init[1])) >= 10.0
+        or not np.isfinite(se_r_init[1]) or not np.isfinite(se_a_init[1])
+        or float(se_r_init[1]) > 5.0 or float(se_a_init[1]) > 5.0
+    ):
+        return {"n": len(work), "n_patients": n_uniq_clusters, "error": "complete_or_quasi_separation"}
+
+    p1_r, p0_r, rd_r, lrr_r, lor_r = _fit_logit_gcomp(y, r, X_std, beta_init=b_r_init)
+    p1_a, p0_a, rd_a, lrr_a, lor_a = _fit_logit_gcomp(y, a, X_std, beta_init=b_a_init)
     d_rd = rd_a - rd_r
     d_lrr = lrr_a - lrr_r
     d_lor = lor_a - lor_r
@@ -387,11 +416,6 @@ def paired_landmark_distortion(
     # Zero-copy exact multinomial subject-clustered bootstrap (mathematically identical to row concatenation, ~35x faster!)
     uniq_s, inv_idx = np.unique(sids, return_inverse=True)
     m = len(uniq_s)
-    # Warm-start betas from full sample for 3-iteration convergence
-    des_r_full = np.column_stack([np.ones(len(y)), r, X_std])
-    des_a_full = np.column_stack([np.ones(len(y)), a, X_std])
-    b_r_init, _, _ = _fast_logit_irls(y, des_r_full)
-    b_a_init, _, _ = _fast_logit_irls(y, des_a_full)
 
     rng = np.random.default_rng(seed)
     b_d_rd, b_d_lrr, b_d_lor = [], [], []
@@ -519,32 +543,67 @@ def pd_triangulation_ancova(
     for g in groups:
         X_dict[f"g_{g}"] = (w[group_col] == g).astype(float)
     X = pd.DataFrame(X_dict, index=w.index)
-    fit = sm.OLS(w[post_col].astype(float), X).fit(cov_type="HC3")
+    X_np = X.to_numpy(dtype=float)
+    r_x = int(np.linalg.matrix_rank(X_np, tol=1e-10))
+    col_pos = {name: i for i, name in enumerate(X.columns)}
 
+    def _contrast_estimable(c_vec: np.ndarray) -> bool:
+        return int(np.linalg.matrix_rank(np.vstack([X_np, c_vec.reshape(1, -1)]), tol=1e-10)) == r_x
+
+    # Check HC3 leverage (any observation with h_ii >= 1 - 1e-9 makes HC3 residuals degenerate)
+    U_x, s_x, _ = np.linalg.svd(X_np, full_matrices=False)
+    keep_s = s_x > 1e-10 * (s_x[0] if len(s_x) else 1.0)
+    hat_diag = np.sum(U_x[:, keep_s] ** 2, axis=1)
+    hc3_ok = bool(np.all(np.isfinite(hat_diag)) and float(np.max(hat_diag)) < 1.0 - 1e-9)
+
+    fit = sm.OLS(w[post_col].astype(float), X).fit(cov_type="HC3")
+    cov = fit.cov_params()
     out: Dict[str, float] = {"n": len(w)}
+    if not hc3_ok:
+        out["error"] = "hc3_unit_leverage"
+    any_nonestimable = False
     for g in groups:
         k = f"g_{g}"
+        c_vec = np.zeros(X_np.shape[1], dtype=float)
+        c_vec[col_pos[k]] = 1.0
+        if not (hc3_ok and _contrast_estimable(c_vec)):
+            any_nonestimable = True
+            out[f"adj_diff_{g}_vs_{ref_group}"] = np.nan
+            out[f"adj_se_{g}_vs_{ref_group}"] = np.nan
+            out[f"adj_p_{g}_vs_{ref_group}"] = np.nan
+            continue
         est = float(fit.params[k])
         se = float(fit.bse[k])
-        out[f"adj_diff_{g}_vs_{ref_group}"] = est if (np.isfinite(est) and np.isfinite(se)) else np.nan
+        out[f"adj_diff_{g}_vs_{ref_group}"] = est if (np.isfinite(est) and np.isfinite(se) and se > 0) else np.nan
         out[f"adj_se_{g}_vs_{ref_group}"] = se if (np.isfinite(se) and se > 0) else np.nan
         out[f"adj_p_{g}_vs_{ref_group}"] = float(fit.pvalues[k]) if (np.isfinite(se) and se > 0) else np.nan
 
-    # Optional TOST equivalence test between '01' and '11' (works regardless of which group is ref_group — C10!)
+    # Optional TOST equivalence test between '01' and '11' — strictly gated on row-space estimability (closes P1-11!)
     if "01" in obs_groups and "11" in obs_groups:
-        cov = fit.cov_params()
-        if ref_group == "11" and "g_01" in fit.params:
+        c_01_11 = np.zeros(X_np.shape[1], dtype=float)
+        if ref_group == "11" and "g_01" in col_pos:
+            c_01_11[col_pos["g_01"]] = 1.0
             diff_01_11 = float(fit.params["g_01"])
             var_d = float(cov.loc["g_01", "g_01"])
-        elif ref_group == "01" and "g_11" in fit.params:
+        elif ref_group == "01" and "g_11" in col_pos:
+            c_01_11[col_pos["g_11"]] = -1.0
             diff_01_11 = float(-fit.params["g_11"])
             var_d = float(cov.loc["g_11", "g_11"])
-        elif "g_01" in fit.params and "g_11" in fit.params:
+        elif "g_01" in col_pos and "g_11" in col_pos:
+            c_01_11[col_pos["g_01"]] = 1.0
+            c_01_11[col_pos["g_11"]] = -1.0
             diff_01_11 = float(fit.params["g_01"] - fit.params["g_11"])
             var_d = float(cov.loc["g_01", "g_01"] + cov.loc["g_11", "g_11"] - 2.0 * cov.loc["g_01", "g_11"])
         else:
             diff_01_11, var_d = np.nan, np.nan
-        if np.isfinite(diff_01_11) and np.isfinite(var_d) and var_d > 0:
+        if not (hc3_ok and _contrast_estimable(c_01_11)):
+            any_nonestimable = True
+            out["adj_diff_01_vs_11"] = np.nan
+            out["adj_se_01_vs_11"] = np.nan
+            if eq_margin is not None and eq_margin > 0:
+                out["tost_01_vs_11_p"] = np.nan
+                out["tost_01_vs_11_equiv_005"] = False
+        elif np.isfinite(diff_01_11) and np.isfinite(var_d) and var_d > 0:
             se_d = float(np.sqrt(var_d))
             out["adj_diff_01_vs_11"] = diff_01_11
             out["adj_se_01_vs_11"] = se_d
@@ -553,4 +612,6 @@ def pd_triangulation_ancova(
                 p_hi = float(stats.norm.cdf((diff_01_11 - eq_margin) / se_d))
                 out["tost_01_vs_11_p"] = max(p_lo, p_hi)
                 out["tost_01_vs_11_equiv_005"] = bool(max(p_lo, p_hi) < 0.05)
+    if any_nonestimable and "error" not in out:
+        out["error"] = "nonestimable_contrast"
     return out

@@ -72,6 +72,10 @@ def pick_whole_lab_row(df: pd.DataFrame, sort_cols: list[str], keep: str) -> pd.
     return work.set_index("hadm_id")
 
 
+def _hr_to_sec(s: pd.Series) -> pd.Series:
+    return pd.Series(np.rint(pd.to_numeric(s, errors="coerce").to_numpy(dtype=float) * 3600.0), index=s.index)
+
+
 def run_pd_probe(
     coh: pd.DataFrame,
     ev_all: pd.DataFrame,
@@ -107,7 +111,7 @@ def run_pd_probe(
     # Enforce strict inpatient exit censorship on ALL Clock A labs (zero post-exit measurements!)
     if "exit_hr" in coh.columns:
         ex_map = coh.set_index("hadm_id")["exit_hr"]
-        labs = labs[labs["hrs"] <= (labs["hadm_id"].map(ex_map) + 1e-9)].copy()
+        labs = labs[_hr_to_sec(labs["hrs"]) <= _hr_to_sec(labs["hadm_id"].map(ex_map))].copy()
 
     results = []
 
@@ -119,8 +123,8 @@ def run_pd_probe(
     ]:
         sub_ev = ev[ev["grp"].isin(grp_list)].copy()
         if "exit_hr" in coh.columns:
-            ex_ev = sub_ev["hadm_id"].map(coh.set_index("hadm_id")["exit_hr"])
-            sub_ev["emar_sched_hr"] = sub_ev["emar_sched_hr"].where(sub_ev["emar_sched_hr"] <= ex_ev + 1e-9, np.nan)
+            ex_ev_s = _hr_to_sec(sub_ev["hadm_id"].map(coh.set_index("hadm_id")["exit_hr"]))
+            sub_ev["emar_sched_hr"] = sub_ev["emar_sched_hr"].where(_hr_to_sec(sub_ev["emar_sched_hr"]) <= ex_ev_s, np.nan)
         if anchor_mode == "decision":
             sub_ev["t0"] = sub_ev["emar_sched_hr"].where(sub_ev["emar_sched_hr"].notna(), sub_ev["rx_start_hr"])
         else:
@@ -132,32 +136,41 @@ def run_pd_probe(
         sub_ev = sub_ev.dropna(subset=["t0"])
 
         m = labs.merge(sub_ev[["hadm_id", "grp", "admin24", "t0", "first_admin_24h", "first_admin_any120"]], on="hadm_id", how="inner")
-        m["rel"] = m["hrs"] - m["t0"]
+        m["hrs_sec"] = _hr_to_sec(m["hrs"])
+        m["t0_sec"] = _hr_to_sec(m["t0"])
+        m["fa24_sec"] = _hr_to_sec(m["first_admin_24h"])
+        m["fa120_sec"] = _hr_to_sec(m["first_admin_any120"])
+        m["rel_sec"] = m["hrs_sec"] - m["t0_sec"]
+        m["rel"] = m["rel_sec"] / 3600.0
 
-        # STRICT CAUSAL TEMPORAL ORDERING (v2.0.1):
+        # STRICT CAUSAL TEMPORAL ORDERING (integer-second exact arithmetic — zero float drift):
         # 1. Baseline MUST precede BOTH t0 AND actual first administration (when admin24 == 1) -> ZERO baseline-after-dose!
         # 2. Post-dose MUST follow BOTH t0 + post_lo AND actual first administration (when admin24 == 1) -> ZERO post-lab-before-dose!
-        t_base_cap = np.where(
-            (m["admin24"] == 1) & m["first_admin_24h"].notna(),
-            np.minimum(m["t0"], m["first_admin_24h"]),
-            m["t0"],
+        t_base_cap_sec = np.where(
+            (m["admin24"] == 1) & m["fa24_sec"].notna(),
+            np.minimum(m["t0_sec"], m["fa24_sec"]),
+            m["t0_sec"],
         )
-        b_sub = m[(m["rel"] >= base_lo) & (m["hrs"] < t_base_cap)]
-        b_df = pick_whole_lab_row(b_sub, ["hrs"], keep="last")
+        base_lo_sec = int(round(base_lo * 3600))
+        post_lo_sec = int(round(post_lo * 3600))
+        post_hi_sec = int(round(post_hi * 3600))
+        target_sec = int(round(target_hr * 3600))
+        b_sub = m[(m["rel_sec"] >= base_lo_sec) & (m["hrs_sec"] < t_base_cap_sec)]
+        b_df = pick_whole_lab_row(b_sub, ["hrs_sec"], keep="last")
         b_cols = ["valuenum"] + (["ref_range_lower", "ref_range_upper"] if match_nwicu_ref else [])
         b_df = b_df[b_cols].rename(columns={"valuenum": "bval", "ref_range_lower": "b_rlo", "ref_range_upper": "b_rhi"})
 
-        p_sub = m[(m["rel"] >= post_lo) & (m["rel"] <= post_hi)].copy()
-        # For administered stays (11/01), require hrs > first_admin_24h strictly!
-        p_sub = p_sub[~((p_sub["admin24"] == 1) & p_sub["first_admin_24h"].notna() & (p_sub["hrs"] <= p_sub["first_admin_24h"]))].copy()
+        p_sub = m[(m["rel_sec"] >= post_lo_sec) & (m["rel_sec"] <= post_hi_sec)].copy()
+        # For administered stays (11/01), require hrs_sec > fa24_sec strictly!
+        p_sub = p_sub[~((p_sub["admin24"] == 1) & p_sub["fa24_sec"].notna() & (p_sub["hrs_sec"] <= p_sub["fa24_sec"]))].copy()
         # Exclude post-labs occurring at/after a later rescue administration in `10`
-        p_sub_cens = p_sub[~((p_sub["admin24"] == 0) & p_sub["first_admin_any120"].notna() & (p_sub["first_admin_any120"] <= p_sub["hrs"]))].copy()
+        p_sub_cens = p_sub[~((p_sub["admin24"] == 0) & p_sub["fa120_sec"].notna() & (p_sub["fa120_sec"] <= p_sub["hrs_sec"]))].copy()
 
         if pick_mode == "nearest_target":
-            p_sub_cens["dist"] = (p_sub_cens["rel"] - target_hr).abs()
-            p_df = pick_whole_lab_row(p_sub_cens, ["dist", "rel"], keep="first")
+            p_sub_cens["dist_sec"] = (p_sub_cens["rel_sec"] - target_sec).abs()
+            p_df = pick_whole_lab_row(p_sub_cens, ["dist_sec", "rel_sec"], keep="first")
         else:
-            p_df = pick_whole_lab_row(p_sub_cens, ["rel"], keep="first")
+            p_df = pick_whole_lab_row(p_sub_cens, ["rel_sec"], keep="first")
 
         p_cols = ["valuenum", "rel"] + (["ref_range_lower", "ref_range_upper"] if match_nwicu_ref else [])
         p_df = p_df[p_cols].rename(columns={"valuenum": "pval", "rel": "elapsed_hr", "ref_range_lower": "p_rlo", "ref_range_upper": "p_rhi"})
@@ -389,15 +402,18 @@ def main() -> None:
     df_ax = pd.DataFrame(ax_rows)
     df_ax.to_csv(OUT / "table_p3a_heparin_antixa_4cell.csv", index=False)
 
-    # Also compute insulin sliding-scale hold rate across baseline glucose strata (for Fig 3C!)
+    # Also compute insulin sliding-scale hold rate across baseline glucose strata (for Fig 3C! Exact integer-second windows)
     ins_ev = m4_ev[m4_ev["drug_key"] == "insulin"].copy()
-    ex_ev_i = ins_ev["hadm_id"].map(ex_m4)
-    ins_ev["emar_sched_hr"] = ins_ev["emar_sched_hr"].where(ins_ev["emar_sched_hr"] <= ex_ev_i + 1e-9, np.nan)
+    ex_ev_i_s = _hr_to_sec(ins_ev["hadm_id"].map(ex_m4))
+    ins_ev["emar_sched_hr"] = ins_ev["emar_sched_hr"].where(_hr_to_sec(ins_ev["emar_sched_hr"]) <= ex_ev_i_s, np.nan)
     ins_ev["t0"] = np.where(ins_ev["admin24"] == 1, ins_ev["first_admin_24h"], ins_ev["emar_sched_hr"].where(ins_ev["emar_sched_hr"].notna(), ins_ev["rx_start_hr"]))
     ins_lb = m4_lb[m4_lb["lab_type"] == "glu"].copy()
-    ins_lb = ins_lb[ins_lb["hrs"] <= (ins_lb["hadm_id"].map(ex_m4) + 1e-9)]
+    ins_lb = ins_lb[_hr_to_sec(ins_lb["hrs"]) <= _hr_to_sec(ins_lb["hadm_id"].map(ex_m4))]
     ins_g = ins_lb.merge(ins_ev[["hadm_id", "rx_act24", "admin24", "t0"]].dropna(subset=["t0"]), on="hadm_id")
-    ins_pre = pick_whole_lab_row(ins_g[(ins_g["hrs"] >= ins_g["t0"] - 6.0) & (ins_g["hrs"] < ins_g["t0"])], ["hrs"], keep="last")
+    ins_g["hrs_sec"] = _hr_to_sec(ins_g["hrs"])
+    ins_g["t0_sec"] = _hr_to_sec(ins_g["t0"])
+    ins_g["rel_sec"] = ins_g["hrs_sec"] - ins_g["t0_sec"]
+    ins_pre = pick_whole_lab_row(ins_g[(ins_g["rel_sec"] >= -6 * 3600) & (ins_g["hrs_sec"] < ins_g["t0_sec"])], ["hrs_sec"], keep="last")
     ins_pre = ins_pre.join(m4_hi.set_index("hadm_id")[["insulin_emar_ss24"]], how="inner")
     ins_fb_rows = []
     for lbl, lo, hi in [("<=140", -1e9, 140.0), ("141-180", 140.0, 180.0), ("181-250", 180.0, 250.0), (">250", 250.0, 1e9)]:

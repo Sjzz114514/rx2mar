@@ -676,7 +676,7 @@ def test_v211_adversarial_audit_c1_to_c10_and_moderates():
 
 def test_v212_adversarial_p0b_closures():
     import rx2mar
-    assert rx2mar.__version__ == "2.1.3"
+    assert rx2mar.__version__ == "2.1.4"
 
     # 1. Oxytocin 10 Units/mL Vial MUST remain therapeutic (never misclassified as heparin 10 U/mL flush!)
     assert classify_clinical_role("Oxytocin", "", "Oxytocin 10 Units/mL Vial") == "therapeutic"

@@ -1,6 +1,6 @@
 """
-rx2mar v2.0 RECORD-PE Exposure Misclassification Audit, Decoupled 4-Rate Profiles,
-Patient-Clustered Uncertainty, and Ascertainment Diagnostics.
+rx2mar v2.1.4 RECORD-PE Exposure Misclassification Audit, Decoupled 4-Rate Profiles,
+Patient-Clustered Uncertainty, Vendor Timestamp Semantics Audit, and Ascertainment Diagnostics.
 """
 from __future__ import annotations
 
@@ -8,6 +8,15 @@ from typing import Dict, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 from scipy import stats
+
+
+def _align_subject_mask(n_expected: int, subject_ids: Optional[np.ndarray | pd.Series]) -> Optional[np.ndarray]:
+    if subject_ids is None:
+        return None
+    sids_s = pd.Series(subject_ids).reset_index(drop=True)
+    if len(sids_s) != n_expected:
+        raise ValueError(f"subject_ids length ({len(sids_s)}) does not match input length ({n_expected}).")
+    return sids_s.notna().to_numpy(dtype=bool)
 
 
 def _wilson_ci(k: int, n: int, z: float = 1.959963984540054) -> Tuple[float, float]:
@@ -34,12 +43,16 @@ def clustered_proportion_ci(
     num = np.asarray(num_flags, dtype=float)
     den = np.asarray(den_flags, dtype=float)
     sids_s = pd.Series(subject_ids).reset_index(drop=True)
+    if num.ndim != 1 or den.ndim != 1:
+        raise ValueError("num_flags and den_flags must be 1-dimensional.")
     if not (len(num) == len(den) == len(sids_s)):
         raise ValueError("num_flags, den_flags, and subject_ids must have identical length.")
     valid_mask = np.isfinite(num) & np.isfinite(den) & sids_s.notna().to_numpy()
     num = num[valid_mask]
     den = den[valid_mask]
     sids = sids_s.loc[valid_mask].to_numpy()
+    if np.any(num < 0) or np.any(den < 0) or np.any(num > den + 1e-12):
+        raise ValueError("Proportion inputs must satisfy 0 <= num_flags <= den_flags elementwise (P1-14).")
     tot_den = den.sum()
     if tot_den <= 0:
         return (np.nan, np.nan, np.nan)
@@ -84,12 +97,19 @@ def four_conditional_rates(
       r4 = P(eMAR=0  | ICU_input=1)                  [ICU infusion source incompleteness, decoupled from ICU share!]
     Uses patient-clustered bootstrap 95% CIs whenever `subject_ids` is provided.
     """
-    from .episodes import _to_strict_bool
+    from .episodes import _to_strict_bool, _validate_equal_length
     rx = _to_strict_bool(has_rx, "has_rx")
     ad = _to_strict_bool(has_admin, "has_admin")
     up = _to_strict_bool(has_upstream_order, "has_upstream_order")
     em = _to_strict_bool(has_emar_given, "has_emar_given")
     icu = _to_strict_bool(has_icu_input, "has_icu_input")
+    _validate_equal_length(has_rx=rx, has_admin=ad, has_upstream_order=up, has_emar_given=em, has_icu_input=icu)
+
+    sids_use = None
+    if subject_ids is not None:
+        smask = _align_subject_mask(len(rx), subject_ids)
+        rx, ad, up, em, icu = rx[smask], ad[smask], up[smask], em[smask], icu[smask]
+        sids_use = pd.Series(subject_ids).reset_index(drop=True).loc[smask].to_numpy()
 
     specs = {
         "r1_rx_not_given": (rx & (~ad), rx),
@@ -104,8 +124,8 @@ def four_conditional_rates(
         n_n = int(num.sum())
         out[f"{k}_n_num"] = n_n
         out[f"{k}_n_den"] = n_d
-        if subject_ids is not None and n_d > 0:
-            pt, lo, hi = clustered_proportion_ci(num, den, subject_ids, n_boot=n_boot, seed=seed)
+        if sids_use is not None and n_d > 0:
+            pt, lo, hi = clustered_proportion_ci(num, den, sids_use, n_boot=n_boot, seed=seed)
             out[k] = pt
             out[f"{k}_ci_lo"] = lo
             out[f"{k}_ci_hi"] = hi
@@ -125,9 +145,15 @@ def exposure_confusion_metrics(
     seed: int = 42,
 ) -> Dict[str, float]:
     """Compute binary RECORD-PE exposure misclassification metrics (with optional patient-clustered CIs)."""
-    from .episodes import _to_strict_bool
+    from .episodes import _to_strict_bool, _validate_equal_length
     t = _to_strict_bool(y_true, "y_true").astype(int)
     p = _to_strict_bool(y_proxy, "y_proxy").astype(int)
+    _validate_equal_length(y_true=t, y_proxy=p)
+    sids_use = None
+    if subject_ids is not None:
+        smask = _align_subject_mask(len(t), subject_ids)
+        t, p = t[smask], p[smask]
+        sids_use = pd.Series(subject_ids).reset_index(drop=True).loc[smask].to_numpy()
     n = len(t)
     tp = int(np.sum((t == 1) & (p == 1)))
     fp = int(np.sum((t == 0) & (p == 1)))
@@ -146,11 +172,11 @@ def exposure_confusion_metrics(
     pe = (((tp + fp) * (tp + fn)) + ((fn + tn) * (fp + tn))) / (n * n) if n > 0 else np.nan
     kappa = (po - pe) / (1.0 - pe) if (n > 0 and (1.0 - pe) > 0) else np.nan
 
-    if subject_ids is not None:
-        _, se_lo, se_hi = clustered_proportion_ci((t == 1) & (p == 1), t == 1, subject_ids, n_boot=n_boot, seed=seed)
-        _, sp_lo, sp_hi = clustered_proportion_ci((t == 0) & (p == 0), t == 0, subject_ids, n_boot=n_boot, seed=seed + 1)
-        _, ppv_lo, ppv_hi = clustered_proportion_ci((t == 1) & (p == 1), p == 1, subject_ids, n_boot=n_boot, seed=seed + 2)
-        _, npv_lo, npv_hi = clustered_proportion_ci((t == 0) & (p == 0), p == 0, subject_ids, n_boot=n_boot, seed=seed + 3)
+    if sids_use is not None:
+        _, se_lo, se_hi = clustered_proportion_ci((t == 1) & (p == 1), t == 1, sids_use, n_boot=n_boot, seed=seed)
+        _, sp_lo, sp_hi = clustered_proportion_ci((t == 0) & (p == 0), t == 0, sids_use, n_boot=n_boot, seed=seed + 1)
+        _, ppv_lo, ppv_hi = clustered_proportion_ci((t == 1) & (p == 1), p == 1, sids_use, n_boot=n_boot, seed=seed + 2)
+        _, npv_lo, npv_hi = clustered_proportion_ci((t == 0) & (p == 0), p == 0, sids_use, n_boot=n_boot, seed=seed + 3)
     else:
         se_lo, se_hi = _wilson_ci(tp, tp + fn)
         sp_lo, sp_hi = _wilson_ci(tn, tn + fp)
@@ -191,10 +217,11 @@ def differential_misclassification_test(
     outcome: np.ndarray | pd.Series,
 ) -> Dict[str, float]:
     """Test H0: Se(Y=1)==Se(Y=0) and Sp(Y=1)==Sp(Y=0) via Fisher/chi-square tests."""
-    from .episodes import _to_strict_bool
+    from .episodes import _to_strict_bool, _validate_equal_length
     t = _to_strict_bool(y_true, "y_true").astype(int)
     p = _to_strict_bool(y_proxy, "y_proxy").astype(int)
-    y = np.asarray(outcome, dtype=int)
+    y = _to_strict_bool(outcome, "outcome").astype(int)
+    _validate_equal_length(y_true=t, y_proxy=p, outcome=y)
 
     m1 = exposure_confusion_metrics(t[y == 1], p[y == 1])
     m0 = exposure_confusion_metrics(t[y == 0], p[y == 0])
@@ -300,3 +327,144 @@ def classify_route_qc_tier(missing_or_unspec_pct: float) -> Dict[str, str]:
         "label": "High (>=20%)",
         "action": "Severe structural route missingness — do NOT silently impute (Schulz & Grimes Lancet 2002 >=20% rule)",
     }
+
+
+def audit_timestamp_semantics(
+    emar_df: pd.DataFrame,
+    *,
+    status_col: str = "event_txt",
+    time_col: str = "charttime",
+    hadm_col: str = "hadm_id",
+    pharmacy_id_col: Optional[str] = "pharmacy_id",
+    admissions_df: Optional[pd.DataFrame] = None,
+    dischtime_col: str = "dischtime",
+    deathtime_col: Optional[str] = "deathtime",
+    hospital_expire_col: Optional[str] = "hospital_expire_flag",
+    prescriptions_df: Optional[pd.DataFrame] = None,
+    stoptime_col: str = "stoptime",
+) -> pd.DataFrame:
+    """
+    Vendor-status forensic timestamp audit (Box 1 Step 3, rx2mar v2.1.4).
+
+    Stratifies eMAR records by `status_col` and quantifies four empirical artifact signatures:
+      1. Exact top-of-hour `:00:00.000000` timestamp clustering (subsecond-exact, closing P2-09).
+      2. Post-stop share (`charttime > stoptime`) joined on `(hadm_id, pharmacy_id)` with valid denominator exported.
+      3. Post-discharge share (`charttime > dischtime`) with valid denominator exported.
+      4. Distinct post-death (`charttime > deathtime`) and post-expired-discharge (`hospital_expire_flag == 1` & `charttime > dischtime`) shares.
+    Flags statuses consistent with pre-populated scheduling artifacts (`exact_hour_pct >= 50` and `post_discharge_pct >= 20`).
+    """
+    if emar_df.empty:
+        return pd.DataFrame(columns=[
+            status_col, "n_rows", "n_valid_time", "exact_hour_pct",
+            "n_stop_eval", "post_stop_pct", "n_disch_eval", "post_discharge_pct",
+            "n_death_eval", "post_death_pct", "n_expired_disch_eval", "post_expired_discharge_pct",
+            "semantic_audit_flag",
+        ])
+    for req in (status_col, time_col):
+        if req not in emar_df.columns:
+            raise KeyError(f"emar_df missing required column '{req}'")
+
+    w = emar_df[[c for c in [hadm_col, pharmacy_id_col, status_col, time_col] if c and c in emar_df.columns]].copy()
+    w["_t"] = pd.to_datetime(w[time_col], errors="coerce")
+    w[status_col] = w[status_col].fillna("<MISSING>").astype(str)
+
+    if admissions_df is not None and hadm_col in w.columns and hadm_col in admissions_df.columns:
+        adm_cols = [hadm_col] + [c for c in [dischtime_col, deathtime_col, hospital_expire_col] if c and c in admissions_df.columns]
+        adm_sub = admissions_df[adm_cols].drop_duplicates(subset=[hadm_col]).copy()
+        if dischtime_col in adm_sub.columns:
+            adm_sub["_disch_t"] = pd.to_datetime(adm_sub[dischtime_col], errors="coerce")
+        if deathtime_col and deathtime_col in adm_sub.columns:
+            adm_sub["_death_t"] = pd.to_datetime(adm_sub[deathtime_col], errors="coerce")
+        w = w.merge(
+            adm_sub[[c for c in [hadm_col, "_disch_t", "_death_t", hospital_expire_col] if c in adm_sub.columns]],
+            on=hadm_col,
+            how="left",
+        )
+
+    if (
+        prescriptions_df is not None
+        and hadm_col in w.columns
+        and pharmacy_id_col
+        and pharmacy_id_col in w.columns
+        and hadm_col in prescriptions_df.columns
+        and pharmacy_id_col in prescriptions_df.columns
+        and stoptime_col in prescriptions_df.columns
+    ):
+        rx_s = prescriptions_df[[hadm_col, pharmacy_id_col, stoptime_col]].copy()
+        rx_s["_stop_t"] = pd.to_datetime(rx_s[stoptime_col], errors="coerce")
+        rx_s = rx_s[rx_s[pharmacy_id_col].notna() & rx_s["_stop_t"].notna()]
+        rx_stop = rx_s.groupby([hadm_col, pharmacy_id_col], as_index=False)["_stop_t"].max()
+        w = w.merge(rx_stop, on=[hadm_col, pharmacy_id_col], how="left")
+
+    rows = []
+    for st_val, g in w.groupby(status_col, sort=True):
+        n_rows = int(len(g))
+        vt = g["_t"].notna()
+        n_vt = int(vt.sum())
+        if n_vt > 0:
+            t_ok = g.loc[vt, "_t"]
+            exact_hr = (
+                (t_ok.dt.minute == 0)
+                & (t_ok.dt.second == 0)
+                & (t_ok.dt.microsecond == 0)
+                & (t_ok.dt.nanosecond == 0)
+            )
+            exact_hr_pct = round(100.0 * float(exact_hr.mean()), 2)
+        else:
+            exact_hr_pct = np.nan
+
+        n_stop_eval, post_stop_pct = 0, np.nan
+        if "_stop_t" in g.columns:
+            ms = vt & g["_stop_t"].notna()
+            n_stop_eval = int(ms.sum())
+            if n_stop_eval > 0:
+                post_stop_pct = round(100.0 * float((g.loc[ms, "_t"] > g.loc[ms, "_stop_t"]).mean()), 2)
+
+        n_disch_eval, post_disch_pct = 0, np.nan
+        if "_disch_t" in g.columns:
+            md = vt & g["_disch_t"].notna()
+            n_disch_eval = int(md.sum())
+            if n_disch_eval > 0:
+                post_disch_pct = round(100.0 * float((g.loc[md, "_t"] > g.loc[md, "_disch_t"]).mean()), 2)
+
+        n_death_eval, post_death_pct = 0, np.nan
+        if "_death_t" in g.columns:
+            mdd = vt & g["_death_t"].notna()
+            n_death_eval = int(mdd.sum())
+            if n_death_eval > 0:
+                post_death_pct = round(100.0 * float((g.loc[mdd, "_t"] > g.loc[mdd, "_death_t"]).mean()), 2)
+
+        n_exp_eval, post_exp_pct = 0, np.nan
+        if "_disch_t" in g.columns and hospital_expire_col and hospital_expire_col in g.columns:
+            exp_flag = pd.to_numeric(g[hospital_expire_col], errors="coerce") == 1
+            me = vt & g["_disch_t"].notna() & exp_flag
+            n_exp_eval = int(me.sum())
+            if n_exp_eval > 0:
+                post_exp_pct = round(100.0 * float((g.loc[me, "_t"] > g.loc[me, "_disch_t"]).mean()), 2)
+
+        if (
+            np.isfinite(exact_hr_pct) and exact_hr_pct >= 50.0
+            and ((np.isfinite(post_disch_pct) and post_disch_pct >= 20.0) or (np.isfinite(post_stop_pct) and post_stop_pct >= 50.0))
+        ):
+            flag = "SUSPECT_SCHEDULED_ARTIFACT"
+        elif (np.isfinite(post_disch_pct) and post_disch_pct >= 5.0) or (np.isfinite(post_death_pct) and post_death_pct >= 1.0):
+            flag = "REVIEW_POST_EXIT_ROWS"
+        else:
+            flag = "CONSISTENT_WITH_BEDSIDE_SCAN"
+
+        rows.append({
+            status_col: st_val,
+            "n_rows": n_rows,
+            "n_valid_time": n_vt,
+            "exact_hour_pct": exact_hr_pct,
+            "n_stop_eval": n_stop_eval,
+            "post_stop_pct": post_stop_pct,
+            "n_disch_eval": n_disch_eval,
+            "post_discharge_pct": post_disch_pct,
+            "n_death_eval": n_death_eval,
+            "post_death_pct": post_death_pct,
+            "n_expired_disch_eval": n_exp_eval,
+            "post_expired_discharge_pct": post_exp_pct,
+            "semantic_audit_flag": flag,
+        })
+    return pd.DataFrame(rows).sort_values("n_rows", ascending=False).reset_index(drop=True)

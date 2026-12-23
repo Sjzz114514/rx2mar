@@ -1,5 +1,5 @@
 """
-rx2mar Command-Line Interface (v2.1.3 — Audit-Hardened).
+rx2mar Command-Line Interface (v2.1.4 — Audit-Hardened).
 
 Examples:
   # 1. Offline pre-study formulary discordance lookup across 708 MIMIC-IV tokens (340 NWICU-matched):
@@ -19,6 +19,11 @@ from pathlib import Path
 import pandas as pd
 
 from .engine import audit_exposure, connect_mimic4, connect_nwicu, reconcile_cohort, screen_drug_risk
+
+_VALID_CLI_ROUTES = frozenset({
+    "iv", "sc", "enteral", "im", "topical_other",
+    "parenteral_unspecified", "unresolved_ambiguous", "unresolved_orphan",
+})
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -72,31 +77,46 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.cmd == "screen":
-        res = screen_drug_risk(
+        if args.top is not None and int(args.top) <= 0:
+            parser.error(f"--top must be a positive integer, got {args.top}")
+        res_full = screen_drug_risk(
             drugs=args.drugs,
             triage_band=args.triage_band,
             dual_hospital_same_dir_only=args.dual_hospital_same_dir,
             dual_hospital_any_dir_only=args.dual_hospital_any_dir,
             domain=args.domain,
             include_sparse_aliases=args.include_sparse_aliases,
-            top_n=args.top,
+            top_n=None,
         )
         if args.out:
             Path(args.out).parent.mkdir(parents=True, exist_ok=True)
-            res.to_csv(args.out, index=False)
-            print(f"Saved screening table ({len(res)} rows) -> {args.out}")
-        show_cols = [c for c in ["clean_tok", "m4_p_pos", "m4_r1_pct", "m4_r2_pct", "nw_p_pos", "nw_r1_pct", "nw_r2_pct", "dual_hosp_same_dir_ge20", "observed_workflow_features"] if c in res.columns]
-        print(res[show_cols].to_string(index=False))
-        if res.attrs.get("unmatched_queries"):
-            print(f"Unmatched queries: {res.attrs['unmatched_queries']}")
+            res_full.to_csv(args.out, index=False)
+            print(f"Saved full screening table ({len(res_full)} rows) -> {args.out}")
+        res_show = res_full.head(int(args.top)) if args.top is not None else res_full
+        show_cols = [c for c in ["clean_tok", "match_type", "m4_p_pos", "m4_r1_pct", "m4_r2_pct", "nw_p_pos", "nw_r1_pct", "nw_r2_pct", "dual_hosp_same_dir_ge20", "observed_workflow_features"] if c in res_show.columns]
+        print(res_show[show_cols].to_string(index=False))
+        if res_full.attrs.get("unmatched_queries"):
+            print(f"Unmatched queries: {res_full.attrs['unmatched_queries']}")
         return 0
 
     if args.cmd == "reconcile":
-        coh = pd.read_csv(args.cohort)
+        try:
+            coh = pd.read_csv(args.cohort)
+        except (FileNotFoundError, pd.errors.EmptyDataError, OSError) as exc:
+            parser.error(f"Could not load --cohort '{args.cohort}': {exc}")
         if coh.empty:
             parser.error("Input cohort CSV is empty (0 rows).")
+        for req_c in [args.id_col, args.hadm_col, args.index_col]:
+            if req_c not in coh.columns:
+                parser.error(f"Input cohort CSV is missing required column '{req_c}'.")
+        route_arg = [x.strip().lower() for x in args.route.split(",") if x.strip()] if args.route else None
+        if route_arg is not None:
+            bad_rts = [r for r in route_arg if r not in _VALID_CLI_ROUTES]
+            if bad_rts:
+                parser.error(f"Unknown --route values {bad_rts}; expected subset of {sorted(_VALID_CLI_ROUTES)}.")
         win = None if args.full_admission else (float(args.window_start), float(args.window_end))
-        route_arg = [x.strip() for x in args.route.split(",") if x.strip()] if args.route else None
+        if win is not None and not (win[0] < win[1]):
+            parser.error(f"--window-start ({win[0]}) must be strictly less than --window-end ({win[1]}).")
         if args.db == "mimic4":
             eng = connect_mimic4(args.dsn)
         else:

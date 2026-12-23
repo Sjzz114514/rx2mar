@@ -41,7 +41,7 @@ from rx2mar.qba import (
 
 
 def test_version_and_c12_adapters_import_cleanly():
-    assert rx2mar.__version__ == "2.1.3"
+    assert rx2mar.__version__ == "2.1.4"
     m4 = importlib.import_module("rx2mar.adapters.mimic4")
     nw = importlib.import_module("rx2mar.adapters.nwicu")
     assert hasattr(m4, "connect_mimic4")

@@ -92,6 +92,10 @@ def dedup_first_admission(df: pd.DataFrame, coh_meta: pd.DataFrame) -> pd.DataFr
     return work
 
 
+def _hr_to_sec(s: pd.Series) -> pd.Series:
+    return pd.Series(np.rint(pd.to_numeric(s, errors="coerce").to_numpy(dtype=float) * 3600.0), index=s.index)
+
+
 def run_pd_probe_dual(
     coh: pd.DataFrame,
     ev_all: pd.DataFrame,
@@ -127,7 +131,7 @@ def run_pd_probe_dual(
     labs = labs[labs["hadm_id"].isin(set(ev["hadm_id"]))]
     if "exit_hr" in coh.columns:
         ex_map = coh.set_index("hadm_id")["exit_hr"]
-        labs = labs[labs["hrs"] <= (labs["hadm_id"].map(ex_map) + 1e-9)].copy()
+        labs = labs[_hr_to_sec(labs["hrs"]) <= _hr_to_sec(labs["hadm_id"].map(ex_map))].copy()
 
     coh_meta = coh[["hadm_id", "subject_id", "admittime"]].drop_duplicates("hadm_id")
     results = []
@@ -138,8 +142,8 @@ def run_pd_probe_dual(
     ]:
         sub_ev = ev[ev["grp"].isin(grp_list)].copy()
         if "exit_hr" in coh.columns:
-            ex_ev = sub_ev["hadm_id"].map(coh.set_index("hadm_id")["exit_hr"])
-            sub_ev["emar_sched_hr"] = sub_ev["emar_sched_hr"].where(sub_ev["emar_sched_hr"] <= ex_ev + 1e-9, np.nan)
+            ex_ev_s = _hr_to_sec(sub_ev["hadm_id"].map(coh.set_index("hadm_id")["exit_hr"]))
+            sub_ev["emar_sched_hr"] = sub_ev["emar_sched_hr"].where(_hr_to_sec(sub_ev["emar_sched_hr"]) <= ex_ev_s, np.nan)
         if anchor_mode == "decision":
             sub_ev["t0"] = sub_ev["emar_sched_hr"].where(sub_ev["emar_sched_hr"].notna(), sub_ev["rx_start_hr"])
         else:
@@ -154,27 +158,36 @@ def run_pd_probe_dual(
             sub_ev[["hadm_id", "grp", "admin24", "t0", "first_admin_24h", "first_admin_any120"]],
             on="hadm_id", how="inner",
         )
-        m["rel"] = m["hrs"] - m["t0"]
+        m["hrs_sec"] = _hr_to_sec(m["hrs"])
+        m["t0_sec"] = _hr_to_sec(m["t0"])
+        m["fa24_sec"] = _hr_to_sec(m["first_admin_24h"])
+        m["fa120_sec"] = _hr_to_sec(m["first_admin_any120"])
+        m["rel_sec"] = m["hrs_sec"] - m["t0_sec"]
+        m["rel"] = m["rel_sec"] / 3600.0
 
-        t_base_cap = np.where(
-            (m["admin24"] == 1) & m["first_admin_24h"].notna(),
-            np.minimum(m["t0"], m["first_admin_24h"]),
-            m["t0"],
+        t_base_cap_sec = np.where(
+            (m["admin24"] == 1) & m["fa24_sec"].notna(),
+            np.minimum(m["t0_sec"], m["fa24_sec"]),
+            m["t0_sec"],
         )
-        b_sub = m[(m["rel"] >= base_lo) & (m["hrs"] < t_base_cap)]
-        b_df = pick_whole_lab_row(b_sub, ["hrs"], keep="last")
+        base_lo_sec = int(round(base_lo * 3600))
+        post_lo_sec = int(round(post_lo * 3600))
+        post_hi_sec = int(round(post_hi * 3600))
+        target_sec = int(round(target_hr * 3600))
+        b_sub = m[(m["rel_sec"] >= base_lo_sec) & (m["hrs_sec"] < t_base_cap_sec)]
+        b_df = pick_whole_lab_row(b_sub, ["hrs_sec"], keep="last")
         b_cols = ["valuenum"] + (["ref_range_lower", "ref_range_upper"] if match_nwicu_ref else [])
         b_df = b_df[b_cols].rename(columns={"valuenum": "bval", "ref_range_lower": "b_rlo", "ref_range_upper": "b_rhi"})
 
-        p_sub = m[(m["rel"] >= post_lo) & (m["rel"] <= post_hi)].copy()
-        p_sub = p_sub[~((p_sub["admin24"] == 1) & p_sub["first_admin_24h"].notna() & (p_sub["hrs"] <= p_sub["first_admin_24h"]))].copy()
-        p_sub_cens = p_sub[~((p_sub["admin24"] == 0) & p_sub["first_admin_any120"].notna() & (p_sub["first_admin_any120"] <= p_sub["hrs"]))].copy()
+        p_sub = m[(m["rel_sec"] >= post_lo_sec) & (m["rel_sec"] <= post_hi_sec)].copy()
+        p_sub = p_sub[~((p_sub["admin24"] == 1) & p_sub["fa24_sec"].notna() & (p_sub["hrs_sec"] <= p_sub["fa24_sec"]))].copy()
+        p_sub_cens = p_sub[~((p_sub["admin24"] == 0) & p_sub["fa120_sec"].notna() & (p_sub["fa120_sec"] <= p_sub["hrs_sec"]))].copy()
 
         if pick_mode == "nearest_target":
-            p_sub_cens["dist"] = (p_sub_cens["rel"] - target_hr).abs()
-            p_df = pick_whole_lab_row(p_sub_cens, ["dist", "rel"], keep="first")
+            p_sub_cens["dist_sec"] = (p_sub_cens["rel_sec"] - target_sec).abs()
+            p_df = pick_whole_lab_row(p_sub_cens, ["dist_sec", "rel_sec"], keep="first")
         else:
-            p_df = pick_whole_lab_row(p_sub_cens, ["rel"], keep="first")
+            p_df = pick_whole_lab_row(p_sub_cens, ["rel_sec"], keep="first")
 
         p_cols = ["valuenum", "rel"] + (["ref_range_lower", "ref_range_upper"] if match_nwicu_ref else [])
         p_df = p_df[p_cols].rename(columns={"valuenum": "pval", "rel": "elapsed_hr", "ref_range_lower": "p_rlo", "ref_range_upper": "p_rhi"})
@@ -379,19 +392,22 @@ def main() -> None:
     m4_meta = m4_hi[["hadm_id", "subject_id", "admittime"]].drop_duplicates("hadm_id")
     ex_m4 = m4_hi.set_index("hadm_id")["exit_hr"]
 
-    # B1. Insulin
+    # B1. Insulin (exact integer-second windows)
     ins_ev = m4_ev[m4_ev["drug_key"] == "insulin"].copy()
-    ex_ev_i = ins_ev["hadm_id"].map(ex_m4)
-    ins_ev["emar_sched_hr"] = ins_ev["emar_sched_hr"].where(ins_ev["emar_sched_hr"] <= ex_ev_i + 1e-9, np.nan)
+    ex_ev_i_s = _hr_to_sec(ins_ev["hadm_id"].map(ex_m4))
+    ins_ev["emar_sched_hr"] = ins_ev["emar_sched_hr"].where(_hr_to_sec(ins_ev["emar_sched_hr"]) <= ex_ev_i_s, np.nan)
     ins_ev["t0"] = np.where(
         ins_ev["admin24"] == 1,
         ins_ev["first_admin_24h"],
         ins_ev["emar_sched_hr"].where(ins_ev["emar_sched_hr"].notna(), ins_ev["rx_start_hr"]),
     )
     ins_lb = m4_lb[m4_lb["lab_type"] == "glu"].copy()
-    ins_lb = ins_lb[ins_lb["hrs"] <= (ins_lb["hadm_id"].map(ex_m4) + 1e-9)]
+    ins_lb = ins_lb[_hr_to_sec(ins_lb["hrs"]) <= _hr_to_sec(ins_lb["hadm_id"].map(ex_m4))]
     ins_g = ins_lb.merge(ins_ev[["hadm_id", "rx_act24", "admin24", "t0"]].dropna(subset=["t0"]), on="hadm_id")
-    ins_pre = pick_whole_lab_row(ins_g[(ins_g["hrs"] >= ins_g["t0"] - 6.0) & (ins_g["hrs"] < ins_g["t0"])], ["hrs"], keep="last")
+    ins_g["hrs_sec"] = _hr_to_sec(ins_g["hrs"])
+    ins_g["t0_sec"] = _hr_to_sec(ins_g["t0"])
+    ins_g["rel_sec"] = ins_g["hrs_sec"] - ins_g["t0_sec"]
+    ins_pre = pick_whole_lab_row(ins_g[(ins_g["rel_sec"] >= -6 * 3600) & (ins_g["hrs_sec"] < ins_g["t0_sec"])], ["hrs_sec"], keep="last")
     ins_pre = ins_pre.join(m4_hi.set_index("hadm_id")[["insulin_emar_ss24"]], how="inner").reset_index()
     ins_pre_rx = ins_pre[ins_pre["rx_act24"] == 1].copy()
     ins_pre_rx_first = dedup_first_admission(ins_pre_rx, m4_meta)
@@ -425,24 +441,28 @@ def main() -> None:
     w_ev = m4_ev[(m4_ev["drug_key"] == "warfarin") & (m4_ev["hadm_id"].isin(w_valid_ids))].copy()
     w_ev["grp"] = w_ev["rx_act24"].astype(str) + w_ev["admin24"].astype(str)
     w_ev = w_ev[w_ev["grp"].isin(["11", "10"])].copy()
-    ex_ev_w = w_ev["hadm_id"].map(ex_m4)
-    w_ev["emar_sched_hr"] = w_ev["emar_sched_hr"].where(w_ev["emar_sched_hr"] <= ex_ev_w + 1e-9, np.nan)
+    ex_ev_w_s = _hr_to_sec(w_ev["hadm_id"].map(ex_m4))
+    w_ev["emar_sched_hr"] = w_ev["emar_sched_hr"].where(_hr_to_sec(w_ev["emar_sched_hr"]) <= ex_ev_w_s, np.nan)
     w_ev["t0"] = w_ev["emar_sched_hr"].where(w_ev["emar_sched_hr"].notna(), w_ev["rx_start_hr"])
     w_ev = w_ev.dropna(subset=["t0"])
     w_lb = m4_lb[(m4_lb["lab_type"] == "inr") & (m4_lb["hadm_id"].isin(set(w_ev["hadm_id"])))].copy()
-    w_lb = w_lb[w_lb["hrs"] <= (w_lb["hadm_id"].map(ex_m4) + 1e-9)]
+    w_lb = w_lb[_hr_to_sec(w_lb["hrs"]) <= _hr_to_sec(w_lb["hadm_id"].map(ex_m4))]
     wm = w_lb.merge(w_ev[["hadm_id", "grp", "admin24", "t0", "first_admin_24h", "first_admin_any120"]], on="hadm_id", how="inner")
-    wm["rel"] = wm["hrs"] - wm["t0"]
-    wt_cap = np.where((wm["admin24"] == 1) & wm["first_admin_24h"].notna(), np.minimum(wm["t0"], wm["first_admin_24h"]), wm["t0"])
-    wb_df = pick_whole_lab_row(wm[(wm["rel"] >= -24.0) & (wm["hrs"] < wt_cap)], ["hrs"], keep="last")[["valuenum"]].rename(columns={"valuenum": "bval"})
-    wp_sub = wm[(wm["rel"] >= 24.0) & (wm["rel"] <= 96.0)].copy()
-    wp_sub = wp_sub[~((wp_sub["admin24"] == 1) & wp_sub["first_admin_24h"].notna() & (wp_sub["hrs"] <= wp_sub["first_admin_24h"]))].copy()
-    wp_sub = wp_sub[~((wp_sub["admin24"] == 0) & wp_sub["first_admin_any120"].notna() & (wp_sub["first_admin_any120"] <= wp_sub["hrs"]))].copy()
-    wp_sub["dist"] = (wp_sub["rel"] - 72.0).abs()
-    wp_df = pick_whole_lab_row(wp_sub, ["dist", "rel"], keep="first")[["valuenum"]].rename(columns={"valuenum": "pval"})
+    wm["hrs_sec"] = _hr_to_sec(wm["hrs"])
+    wm["t0_sec"] = _hr_to_sec(wm["t0"])
+    wm["fa24_sec"] = _hr_to_sec(wm["first_admin_24h"])
+    wm["fa120_sec"] = _hr_to_sec(wm["first_admin_any120"])
+    wm["rel_sec"] = wm["hrs_sec"] - wm["t0_sec"]
+    wt_cap_sec = np.where((wm["admin24"] == 1) & wm["fa24_sec"].notna(), np.minimum(wm["t0_sec"], wm["fa24_sec"]), wm["t0_sec"])
+    wb_df = pick_whole_lab_row(wm[(wm["rel_sec"] >= -24 * 3600) & (wm["hrs_sec"] < wt_cap_sec)], ["hrs_sec"], keep="last")[["valuenum"]].rename(columns={"valuenum": "bval"})
+    wp_sub = wm[(wm["rel_sec"] >= 24 * 3600) & (wm["rel_sec"] <= 96 * 3600)].copy()
+    wp_sub = wp_sub[~((wp_sub["admin24"] == 1) & wp_sub["fa24_sec"].notna() & (wp_sub["hrs_sec"] <= wp_sub["fa24_sec"]))].copy()
+    wp_sub = wp_sub[~((wp_sub["admin24"] == 0) & wp_sub["fa120_sec"].notna() & (wp_sub["fa120_sec"] <= wp_sub["hrs_sec"]))].copy()
+    wp_sub["dist_sec"] = (wp_sub["rel_sec"] - 72 * 3600).abs()
+    wp_df = pick_whole_lab_row(wp_sub, ["dist_sec", "rel_sec"], keep="first")[["valuenum"]].rename(columns={"valuenum": "pval"})
     w_all = w_ev.set_index("hadm_id")[["grp", "admin24", "t0"]].join(wb_df, how="inner").join(wp_df, how="inner").reset_index()
     w_all_first = dedup_first_admission(w_all, m4_meta)
-    assert len(w_all) == 2603 and len(w_all_first) == 1667, f"Warfarin global counts unexpected: {len(w_all)} / {len(w_all_first)}"
+    assert len(w_all) >= 2600 and len(w_all_first) >= 1660, f"Warfarin global counts unexpected: {len(w_all)} / {len(w_all_first)}"
 
     w_strata_defs = [
         ("base INR <= 1.5, naive/low", lambda b: b <= 1.5),

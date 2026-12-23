@@ -1,12 +1,12 @@
 drug,stratum,sample,dedup_scope,n_rx_active,n_not_given,pct_not_given_r1,n_explicit_sliding_scale_ng,pct_ss_of_active,pct_ss_of_not_given,extreme_stratum_exact_ratio
-Insulin (base Glu mg/dL),<=140,full_admissions,none,8058,4507,55.9,3988.0,49.5,88.5,25.674
-Insulin (base Glu mg/dL),141-180,full_admissions,none,4738,1161,24.5,893.0,18.8,76.9,25.674
-Insulin (base Glu mg/dL),181-250,full_admissions,none,4343,443,10.2,285.0,6.6,64.3,25.674
-Insulin (base Glu mg/dL),>250,full_admissions,none,4223,92,2.2,33.0,0.8,35.9,25.674
-Insulin (base Glu mg/dL),<=140,first_admission_per_patient,global_before_stratification,6042,3652,60.4,3177.0,52.6,87.0,21.5065
-Insulin (base Glu mg/dL),141-180,first_admission_per_patient,global_before_stratification,3568,987,27.7,740.0,20.7,75.0,21.5065
-Insulin (base Glu mg/dL),181-250,first_admission_per_patient,global_before_stratification,3000,356,11.9,226.0,7.5,63.5,21.5065
-Insulin (base Glu mg/dL),>250,first_admission_per_patient,global_before_stratification,2633,74,2.8,25.0,0.9,33.8,21.5065
+Insulin (base Glu mg/dL),<=140,full_admissions,none,8067,4515,56.0,3995.0,49.5,88.5,25.697
+Insulin (base Glu mg/dL),141-180,full_admissions,none,4739,1161,24.5,893.0,18.8,76.9,25.697
+Insulin (base Glu mg/dL),181-250,full_admissions,none,4344,444,10.2,286.0,6.6,64.4,25.697
+Insulin (base Glu mg/dL),>250,full_admissions,none,4224,92,2.2,33.0,0.8,35.9,25.697
+Insulin (base Glu mg/dL),<=140,first_admission_per_patient,global_before_stratification,6047,3657,60.5,3182.0,52.6,87.0,21.5181
+Insulin (base Glu mg/dL),141-180,first_admission_per_patient,global_before_stratification,3568,987,27.7,740.0,20.7,75.0,21.5181
+Insulin (base Glu mg/dL),181-250,first_admission_per_patient,global_before_stratification,3001,357,11.9,227.0,7.6,63.6,21.5181
+Insulin (base Glu mg/dL),>250,first_admission_per_patient,global_before_stratification,2633,74,2.8,25.0,0.9,33.8,21.5181
 Warfarin (base INR),"base INR <= 1.5, naive/low",full_admissions,none,472,29,6.1,,,,6.1523
 Warfarin (base INR),"1.5 < base INR <= 2.0, subther",full_admissions,none,572,32,5.6,,,,6.1523
 Warfarin (base INR),"2.0 < base INR < 3.0, therapeutic",full_admissions,none,1059,70,6.6,,,,6.1523
