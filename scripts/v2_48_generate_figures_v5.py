@@ -1132,8 +1132,8 @@ def make_fig_s1_prisma() -> None:
     ax.text(30.0, 76.5, "Exhaustive zero-drug-filter full-text PMC query\nMIMIC-IV / NWICU identifiers + 10 search terms (7 code platforms)", ha="center", va="center", fontsize=7.2, color=C_SLATE, linespacing=1.3)
 
     _rbox(ax, 57.5, 73.5, 40.5, 10.0, "#F8FAFC", C_GRAY, lw=1.0, rad=0.8)
-    ax.text(77.75, 80.4, "Targeted negative-control checks", ha="center", va="center", fontsize=8.3, fontweight="bold", color=C_DARK)
-    ax.text(77.75, 76.5, "• PMC 'code availability' w/o host: 0 / 147 (expanded 0 / 174)\n• Non-PMC PubMed w/ code terms: 0 / 13 missed", ha="center", va="center", fontsize=7.0, color=C_SLATE, linespacing=1.3)
+    ax.text(77.75, 80.4, "Negative-control & sensitivity checks", ha="center", va="center", fontsize=8.2, fontweight="bold", color=C_DARK)
+    ax.text(77.75, 76.5, "• PMC 'code availability' w/o host: 0 / 147 (expanded 0 / 174)\n• Non-PMC PubMed sensitivity: 940 → 155 elig. (145 FT, 0/11 eMAR)", ha="center", va="center", fontsize=6.55, color=C_SLATE, linespacing=1.32)
     _arrow(ax, 57.5, 78.5, 51.0, 78.5, C_GRAY, lw=1.1, ls="--", ms=9)
 
     _rbox(ax, 9.0, 62.5, 42.0, 7.2, "white", C_SLATE, lw=1.2, rad=0.7)
@@ -1167,7 +1167,7 @@ def make_fig_s1_prisma() -> None:
 
     _rbox(ax, 9.0, 21.6, 42.0, 10.6, "#FEF9E7", C_AMBER, lw=1.35, rad=0.8)
     ax.text(30.0, 28.9, "Eligible MIMIC-IV (v1.0–v3.1) / NWICU\ninpatient medication reports (n = 85)", ha="center", va="center", fontsize=8.6, fontweight="bold", color=C_DARK, linespacing=1.22)
-    ax.text(30.0, 24.0, "19 live EHR SQL · 3 already eMAR · 3 dead/404\n12 incomplete code · 1 preprint dup. · 47 no repo", ha="center", va="center", fontsize=6.8, color=C_SLATE, linespacing=1.32)
+    ax.text(30.0, 24.0, "22 live EHR SQL (3 cleaned eMAR · 19 no prior eMAR)\n3 dead/404 · 12 incomplete · 1 dup. · 47 no repo", ha="center", va="center", fontsize=6.65, color=C_SLATE, linespacing=1.32)
     _arrow(ax, 30.0, 38.2, 30.0, 32.2, C_DARK, lw=1.35)
 
     _rbox(ax, 57.5, 16.4, 40.5, 17.5, "#FFF9F0", C_AMBER, lw=1.15, rad=0.8)
