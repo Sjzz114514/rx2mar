@@ -207,11 +207,11 @@ def record_level_qba_logistic(
 def _fit_pv_strata(
     df_val: pd.DataFrame, proxy_col: str, true_col: str, feature_cols: List[str],
     mu: np.ndarray, sd: np.ndarray,
-) -> Dict[int, Tuple[np.ndarray, np.ndarray]]:
+) -> Dict[int, Tuple[np.ndarray, np.ndarray, Optional[Tuple[float, float]]]]:
     """
-    Fit logistic PV models P(A*=1 | R=r, features) for r in {0, 1}, returning (params, cov).
-    For sparse strata (<5 events or non-events), uses a proper intercept-only Jeffreys Beta(0.5, 0.5)
-    posterior variance 1/(k+0.5) + 1/(n-k+0.5) rather than overconfident 1e-6 variance (closes P1-10!).
+    Fit logistic PV models P(A*=1 | R=r, features) for r in {0, 1}, returning (params, cov, sparse_beta_ab).
+    For sparse strata (<5 events or non-events), retains exact Jeffreys Beta(k + 0.5, n - k + 0.5)
+    posterior parameters for direct Beta sampling during Monte Carlo imputation (closes P1-10!).
     """
     fits = {}
     p_val_arr = _to_strict_bool(df_val[proxy_col], proxy_col).astype(int)
@@ -220,7 +220,7 @@ def _fit_pv_strata(
         yv = _to_strict_bool(sub[true_col], true_col).astype(float)
         p_dim = 1 + len(feature_cols)
         if len(yv) == 0:
-            fits[r_val] = (np.full(p_dim, np.nan), np.full((p_dim, p_dim), np.nan))
+            fits[r_val] = (np.full(p_dim, np.nan), np.full((p_dim, p_dim), np.nan), None)
             continue
         k = float(yv.sum())
         n = float(len(yv))
@@ -231,7 +231,7 @@ def _fit_pv_strata(
             b[0] = float(np.log(a_post / b_post))
             cov = np.zeros((p_dim, p_dim), dtype=float)
             cov[0, 0] = float((1.0 / a_post) + (1.0 / b_post))
-            fits[r_val] = (b, cov)
+            fits[r_val] = (b, cov, (a_post, b_post))
         else:
             Xv = (sub[feature_cols].astype(float).to_numpy() - mu) / sd
             des = np.column_stack([np.ones(len(yv)), Xv])
@@ -245,23 +245,23 @@ def _fit_pv_strata(
                     or not np.all(np.isfinite(cov_hat))
                     or float(np.max(np.abs(b_hat))) > 20.0
                 ):
-                    fits[r_val] = (np.full(p_dim, np.nan), np.full((p_dim, p_dim), np.nan))
+                    fits[r_val] = (np.full(p_dim, np.nan), np.full((p_dim, p_dim), np.nan), None)
                 else:
-                    fits[r_val] = (b_hat, cov_hat)
+                    fits[r_val] = (b_hat, cov_hat, None)
             except Exception:
-                fits[r_val] = (np.full(p_dim, np.nan), np.full((p_dim, p_dim), np.nan))
+                fits[r_val] = (np.full(p_dim, np.nan), np.full((p_dim, p_dim), np.nan), None)
     return fits
 
 
 def _predict_pv_probs(
     df_target: pd.DataFrame, proxy_col: str, feature_cols: List[str],
-    mu: np.ndarray, sd: np.ndarray, fits: Dict[int, Tuple[np.ndarray, np.ndarray]],
+    mu: np.ndarray, sd: np.ndarray, fits: Dict[int, Tuple],
     rng: Optional[np.random.Generator] = None,
     delta_r1_y1: float = 0.0, delta_r1_y0: float = 0.0,
     delta_r0_y1: float = 0.0, delta_r0_y0: float = 0.0,
     y_target: Optional[np.ndarray] = None,
 ) -> np.ndarray:
-    """Predict target P(A*=1 | R, features) with optional MVN parameter draw and logit transport shifts."""
+    """Predict target P(A*=1 | R, features) with exact Beta (sparse) or MVN parameter draw and logit shifts."""
     e_obs = _to_strict_bool(df_target[proxy_col], proxy_col).astype(int)
     Xt = (df_target[feature_cols].astype(float).to_numpy() - mu) / sd
     des = np.column_stack([np.ones(len(df_target)), Xt])
@@ -271,15 +271,22 @@ def _predict_pv_probs(
         mask = (e_obs == r_val)
         if not mask.any():
             continue
-        b_hat, cov = fits[r_val]
+        fit_entry = fits[r_val]
+        b_hat, cov = fit_entry[0], fit_entry[1]
+        beta_ab = fit_entry[2] if len(fit_entry) >= 3 else None
         if not (np.all(np.isfinite(b_hat)) and np.all(np.isfinite(cov))):
             lp[mask] = np.nan
             continue
-        if rng is not None:
-            b_draw = rng.multivariate_normal(b_hat, cov)
+        if beta_ab is not None:
+            a_post, b_post = beta_ab
+            if rng is not None:
+                p_beta = float(np.clip(rng.beta(a_post, b_post), 1e-6, 1.0 - 1e-6))
+            else:
+                p_beta = float(np.clip(a_post / (a_post + b_post), 1e-6, 1.0 - 1e-6))
+            lp[mask] = float(np.clip(logit(p_beta), -12.0, 12.0))
         else:
-            b_draw = b_hat
-        lp[mask] = np.clip(des[mask] @ b_draw, -12.0, 12.0)
+            b_draw = rng.multivariate_normal(b_hat, cov) if rng is not None else b_hat
+            lp[mask] = np.clip(des[mask] @ b_draw, -12.0, 12.0)
 
     if y_target is not None:
         yt = _to_strict_bool(y_target, "y_target").astype(int)
@@ -533,7 +540,7 @@ def sesp_reparameterized_qba_v2(
     Xt_std = (Xt_raw - Xt_raw.mean(axis=0)) / sd_x
     rd_obs, lor_obs, _ = _fit_std_rd_and_lor(yt, rt.astype(float), Xt_std)
 
-    # Stratum-level target prevalence shift calibration via dense 51-point grid scan (closes P1-08 nonmonotonicity / multi-root!)
+    # Stratum-level target prevalence shift calibration with analytic-extrema bracketing (closes P1-08!)
     se_pt = np.clip(expit(np.clip(des_t @ se_b, -12, 12)), 1e-4, 1 - 1e-4)
     sp_pt = np.clip(expit(np.clip(des_t @ sp_b, -12, 12)), 1e-4, 1 - 1e-4)
     lp_pi = np.clip(des_t @ pi_b, -12, 12)
@@ -543,33 +550,64 @@ def sesp_reparameterized_qba_v2(
     cal_max_roots = 0
     cal_max_rx_gap = 0.0
     cal_skipped_strata = 0
-    grid_c = np.linspace(-2.5, 2.5, 51)
+    grid_c = np.linspace(-2.5, 2.5, 251)
     for yv in (0, 1):
         m = (yt == yv)
         if m.sum() < 10:
             cal_skipped_strata += 1
             continue
         obs_r = float(rt[m].mean())
+        se_m = se_pt[m]
+        sp_m = sp_pt[m]
+        lp_m = lp_pi[m]
+        w_m = se_m + sp_m - 1.0
+        base_m = 1.0 - sp_m
+
         def _pred_at(c_val: float) -> float:
-            pi_m = expit(lp_pi[m] + c_val)
-            return float(np.mean(pi_m * se_pt[m] + (1.0 - pi_m) * (1.0 - sp_pt[m])))
-        f_vals = np.array([_pred_at(float(cv)) - obs_r for cv in grid_c], dtype=float)
-        diffs = np.diff(f_vals)
-        if np.any(diffs > 1e-7) and np.any(diffs < -1e-7):
+            pi_m = expit(lp_m + c_val)
+            return float(np.mean(base_m + w_m * pi_m))
+
+        def _dpred_at(c_val: float) -> float:
+            pi_m = expit(lp_m + c_val)
+            return float(np.mean(w_m * pi_m * (1.0 - pi_m)))
+
+        # Locate EVERY interior local extremum via analytic F'(c) = 0 bisection so arbitrarily close roots are always bracketed!
+        df_grid = np.array([_dpred_at(float(cv)) for cv in grid_c], dtype=float)
+        crit_pts: List[float] = []
+        for idx_g in range(len(grid_c) - 1):
+            da, db = float(df_grid[idx_g]), float(df_grid[idx_g + 1])
+            ca, cb = float(grid_c[idx_g]), float(grid_c[idx_g + 1])
+            if da * db < 0.0:
+                lo_d, hi_d = ca, cb
+                d_lo = da
+                for _ in range(45):
+                    mid = 0.5 * (lo_d + hi_d)
+                    d_mid = _dpred_at(mid)
+                    if d_lo * d_mid <= 0.0:
+                        hi_d = mid
+                    else:
+                        lo_d = mid
+                        d_lo = d_mid
+                crit_pts.append(0.5 * (lo_d + hi_d))
+
+        eval_c = np.unique(np.concatenate([grid_c, np.asarray(crit_pts, dtype=float)])) if crit_pts else grid_c
+        f_vals = np.array([_pred_at(float(cv)) - obs_r for cv in eval_c], dtype=float)
+        df_vals = np.array([_dpred_at(float(cv)) for cv in eval_c], dtype=float)
+        if (np.any(df_vals > 1e-9) and np.any(df_vals < -1e-9)) or bool(crit_pts):
             cal_nonmonotonic = True
 
-        # Find ALL bracketed roots across the grid
+        # Find ALL bracketed roots across monotonic subintervals (grid + exact extrema)
         roots: List[float] = []
-        for idx_g in range(len(grid_c) - 1):
+        for idx_g in range(len(eval_c) - 1):
             fa, fb = float(f_vals[idx_g]), float(f_vals[idx_g + 1])
-            ca, cb = float(grid_c[idx_g]), float(grid_c[idx_g + 1])
+            ca, cb = float(eval_c[idx_g]), float(eval_c[idx_g + 1])
             if abs(fa) <= 1e-10:
-                if not roots or abs(ca - roots[-1]) > 1e-3:
+                if not roots or abs(ca - roots[-1]) > 1e-5:
                     roots.append(ca)
             elif fa * fb < 0.0:
                 lo_c, hi_c = ca, cb
                 f_lo_l = fa
-                for _ in range(30):
+                for _ in range(45):
                     mid = 0.5 * (lo_c + hi_c)
                     f_mid = _pred_at(mid) - obs_r
                     if f_lo_l * f_mid <= 0.0:
@@ -578,10 +616,10 @@ def sesp_reparameterized_qba_v2(
                         lo_c = mid
                         f_lo_l = f_mid
                 r_hat = 0.5 * (lo_c + hi_c)
-                if not roots or abs(r_hat - roots[-1]) > 1e-3:
+                if not roots or abs(r_hat - roots[-1]) > 1e-5:
                     roots.append(r_hat)
-        if abs(float(f_vals[-1])) <= 1e-10 and (not roots or abs(float(grid_c[-1]) - roots[-1]) > 1e-3):
-            roots.append(float(grid_c[-1]))
+        if abs(float(f_vals[-1])) <= 1e-10 and (not roots or abs(float(eval_c[-1]) - roots[-1]) > 1e-5):
+            roots.append(float(eval_c[-1]))
 
         cal_max_roots = max(cal_max_roots, len(roots))
         if len(roots) >= 2:
@@ -609,7 +647,7 @@ def sesp_reparameterized_qba_v2(
                 cal_boundary_hit = True
         else:
             best_i = int(np.argmin(np.abs(f_vals)))
-            c_hat = float(grid_c[best_i])
+            c_hat = float(eval_c[best_i])
             cal_boundary_hit = True
         shift_pi[m] = c_hat
         pred_final = _pred_at(c_hat)

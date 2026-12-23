@@ -266,7 +266,7 @@ def build_nwicu_seen_unseen() -> pd.DataFrame:
 
         for label, mask in [
             ("All_matched_Nge50", np.ones(len(nw50), dtype=bool)),
-            ("High_precision_Nge385", nw50[nd_col].to_numpy() >= 385),
+            ("Tier1_2_Nge385", nw50[nd_col].to_numpy() >= 385),
             ("In_train_N270_overlap", nw50["in_train"].to_numpy()),
             ("Strictly_unseen_Nge50", ~nw50["in_train"].to_numpy()),
         ]:

@@ -518,3 +518,146 @@ def test_p1_16_p2_01_p2_02_p2_03_p3_03_tz_cli_screen_and_audit(tmp_path):
         covariates=["x"],
     )
     assert len(qc_empty.columns) == 29
+
+
+def test_codex_round2_counterexamples():
+    # 1) P0-05/P0-03: Duplicate eMAR header with pharmacy_id linked to quarantined BASE / Medical Supplies / Peritoneal Dialysis
+    coh = pd.DataFrame({"hadm_id": [1], "admittime": [pd.Timestamp("2020-01-01 00:00:00")]})
+    for bad_dt in ("BASE", "Medical Supplies", "Peritoneal Dialysis"):
+        rx_q = pd.DataFrame({
+            "hadm_id": [1],
+            "pharmacy_id": [501],
+            "starttime": [pd.Timestamp("2020-01-01 00:30:00")],
+            "stoptime": [pd.Timestamp("2020-01-02 00:00:00")],
+            "drug": ["Heparin"],
+            "drug_type": [bad_dt],
+            "route": ["IV"],
+        })
+        # Blank-first vs populated-first pharmacy_id MUST both link to 501 and quarantine (0 admins)!
+        em_a = pd.DataFrame({
+            "hadm_id": [1, 1],
+            "emar_id": ["E1", "E1"],
+            "emar_seq": [1, 1],
+            "charttime": [pd.Timestamp("2020-01-01 02:00:00")] * 2,
+            "medication": ["Heparin", "Heparin"],
+            "event_txt": ["Administered", "Administered"],
+            "route": ["IV", "IV"],
+            "pharmacy_id": [np.nan, 501],
+        })
+        em_b = em_a.iloc[::-1].reset_index(drop=True)
+        for em_ord in (em_a, em_b):
+            ev = Rx2MarEngine.from_dataframes(rx_q, em_ord).extract_events(coh, drugs=["heparin"], window=(-6, 24))
+            assert int(ev["is_verified_admin"].sum()) == 0 if not ev.empty else True
+
+        # Conflicting two distinct pharmacy_ids on same (emar_id, emar_seq) -> quarantined in BOTH orders!
+        em_conf = em_a.assign(pharmacy_id=[501, 999])
+        for em_ord in (em_conf, em_conf.iloc[::-1].reset_index(drop=True)):
+            ev = Rx2MarEngine.from_dataframes(rx_q, em_ord).extract_events(coh, drugs=["heparin"], window=(-6, 24))
+            assert int(ev["is_verified_admin"].sum()) == 0 if not ev.empty else True
+
+    # Conflicting has_upstream_order (True vs False) on duplicate header -> quarantined identically in BOTH orders!
+    em_up_a = pd.DataFrame({
+        "hadm_id": [1, 1],
+        "emar_id": ["E2", "E2"],
+        "emar_seq": [1, 1],
+        "charttime": [pd.Timestamp("2020-01-01 02:00:00")] * 2,
+        "medication": ["Heparin", "Heparin"],
+        "event_txt": ["Administered", "Administered"],
+        "route": ["IV", "IV"],
+        "has_upstream_order": [True, False],
+    })
+    em_up_b = em_up_a.iloc[::-1].reset_index(drop=True)
+    ev_u1 = Rx2MarEngine.from_dataframes(pd.DataFrame(), em_up_a).extract_events(coh, drugs=["heparin"], window=(-6, 24))
+    ev_u2 = Rx2MarEngine.from_dataframes(pd.DataFrame(), em_up_b).extract_events(coh, drugs=["heparin"], window=(-6, 24))
+    assert ev_u1.empty and ev_u2.empty
+
+    # 2) P1-05: Inverted independent in-memory pharmacy order (entertime < stoptime < starttime) MUST NOT yield State 3!
+    em_1 = pd.DataFrame({
+        "hadm_id": [1],
+        "charttime": [pd.Timestamp("2020-01-01 03:00:00")],
+        "medication": ["Heparin"],
+        "event_txt": ["Administered"],
+        "route": ["IV"],
+    })
+    ph_inv = pd.DataFrame({
+        "hadm_id": [1],
+        "entertime": [pd.Timestamp("2020-01-01 00:00:00")],
+        "starttime": [pd.Timestamp("2020-01-01 02:00:00")],
+        "stoptime": [pd.Timestamp("2020-01-01 01:00:00")],
+        "medication": ["Heparin"],
+        "route": ["IV"],
+    })
+    ev_inv = Rx2MarEngine.from_dataframes(pd.DataFrame(), em_1, pharmacy=ph_inv).extract_events(coh, drugs=["heparin"], window=(-6, 24))
+    rec_inv = reconcile_cohort(coh, ev_inv, drugs=["heparin"], detailed=True)
+    assert int(rec_inv.loc[0, "has_upstream_order"]) == 0
+    assert int(rec_inv.loc[0, "five_state_provenance"]) == 4
+
+    # 3) P1-08: Closely spaced interior roots (0.15/0.78, Se=Sp=0.10/0.90, target obs_r ~ 233/309) MUST be caught!
+    # Build deterministic validation dataset reproducing exact group prevalences 0.15/0.78 and Se=Sp=0.10/0.90
+    n_g = 2000
+    x_v = np.concatenate([np.zeros(n_g), np.ones(n_g)])
+    y_v = np.tile([0, 1], n_g)
+    a0 = np.array([1] * 300 + [0] * 1700)
+    a1 = np.array([1] * 1560 + [0] * 440)
+    a_v = np.concatenate([a0, a1])
+    # Exact Se=Sp=0.10 for x=0: P(R=1|A=1)=0.10 (30/300), P(R=1|A=0)=0.90 (1530/1700)
+    r0 = np.concatenate([
+        np.array([1] * 30 + [0] * 270),
+        np.array([1] * 1530 + [0] * 170),
+    ])
+    # Exact Se=Sp=0.90 for x=1: P(R=1|A=1)=0.90 (1404/1560), P(R=1|A=0)=0.10 (44/440)
+    r1 = np.concatenate([
+        np.array([1] * 1404 + [0] * 156),
+        np.array([1] * 44 + [0] * 396),
+    ])
+    r_v = np.concatenate([r0, r1])
+    df_v2 = pd.DataFrame({"y": y_v, "r": r_v, "a": a_v, "x": x_v})
+    # Balanced target of 618 rows (309 per Y) with exact 233/309 observed proxy prevalence
+    x_t = np.tile([0.0, 1.0], 309)
+    y_t = np.concatenate([np.zeros(309, dtype=int), np.ones(309, dtype=int)])
+    r_half = np.array([1] * 233 + [0] * 76)
+    r_t = np.concatenate([r_half, r_half])
+    df_t2 = pd.DataFrame({"y": y_t, "r": r_t, "x": x_t})
+    res_close = sesp_reparameterized_qba_v2(df_v2, df_t2, "y", "r", "a", ["x"], n_iter=30, seed=1)
+    assert res_close["status"] == "nonidentifiable_multiple_calibration_roots"
+    assert res_close["cal_max_roots"] >= 2
+
+    # 4) P1-13: Timestamped external creatinine baseline participates in 48-hour +0.3 mg/dL rule identically to in-series lab!
+    cr_48 = pd.DataFrame({"hadm_id": [1], "hrs": [30.0], "valuenum": [1.3]})
+    res_48_in = compute_kdigo_creatinine_aki_decimal(
+        cr_48, prior_base_cr_series=pd.Series({1: 1.0}), prior_base_time_series=pd.Series({1: -10.0})
+    )
+    assert int(res_48_in.loc[1, "aki_stage1_plus"]) == 1  # 40h gap <= 48h -> +0.3 qualifies!
+    res_48_out = compute_kdigo_creatinine_aki_decimal(
+        cr_48, prior_base_cr_series=pd.Series({1: 1.0}), prior_base_time_series=pd.Series({1: -25.0})
+    )
+    assert int(res_48_out.loc[1, "aki_stage1_plus"]) == 0  # 55h gap > 48h & 1.3 < 1.5 -> does not qualify!
+
+    # 5) P1-12: Fractional outcomes/exposures rejected in run_clustered_residual_diagnostic
+    with pytest.raises(ValueError):
+        run_clustered_residual_diagnostic(
+            np.array([0.5, 1.0]), np.array([1, 0]), np.array([1, 0]), np.array([[0.0], [1.0]]), np.array([1, 2])
+        )
+
+    # 6) P1-15: Misaligned pandas Series indexes rejected across audit/episodes/outcomes
+    s_a = pd.Series([1, 0, 1], index=[0, 1, 2])
+    s_b = pd.Series([1, 0, 1], index=[2, 1, 0])
+    with pytest.raises(ValueError):
+        exposure_confusion_metrics(s_a, s_b)
+    with pytest.raises(ValueError):
+        four_conditional_rates(s_a, s_b, s_a, s_a, s_a)
+    with pytest.raises(ValueError):
+        aalen_johansen_cif(pd.Series([1.0, 2.0], index=[0, 1]), pd.Series([1, 0], index=[1, 0]), horizon=5.0)
+
+    # 7) P1-01: Atlas post-prior columns strictly match ontology.py resolver (M4: 442->190->190; NW: 48->47->19)
+    atlas = pd.read_csv(Path(__file__).resolve().parents[1] / "configs" / "formulary_risk_atlas_v214.csv")
+    assert int((atlas["m4_native_unres_pct"] > 0).sum()) == 442
+    assert int((atlas["m4_post_track2a_unres_pct"] > 0).sum()) == 190
+    assert int((atlas["m4_post_prior_unres_pct"] > 0).sum()) == 190
+    assert int((atlas["nw_native_unres_pct"].fillna(0) > 0).sum()) == 48
+    assert int((atlas["nw_post_track2a_unres_pct"].fillna(0) > 0).sum()) == 47
+    assert int((atlas["nw_post_prior_unres_pct"].fillna(0) > 0).sum()) == 19
+    gluc = atlas.loc[atlas["clean_tok"] == "glucagon"].iloc[0]
+    assert gluc["m4_post_prior_unres_pct"] == pytest.approx(0.1)
+    assert gluc["nw_post_track2a_unres_pct"] == pytest.approx(100.0)
+    assert gluc["nw_post_prior_unres_pct"] == pytest.approx(0.0)

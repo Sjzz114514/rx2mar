@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 import statsmodels.api as sm
-from .episodes import _to_strict_bool
+from .episodes import _to_strict_bool, _validate_aligned_series
 
 
 def _to_dec(x, *, from_float32: bool = False) -> Decimal:
@@ -53,7 +53,10 @@ def compute_kdigo_creatinine_aki_decimal(
                   OR (SCr(t) >= 4.0 mg/dL with acute rise >= 0.3 or >= 1.5x prior 7d min)
       - If `prior_base_cr_series` is supplied, its string/numeric value is converted via `_to_dec` and
         validated `> 0`. When `prior_base_time_series` (hours relative to admission, <= 0) is also supplied,
-        the external baseline is strictly enforced within `[ti - 168h, ti)` (`0 < ti - base_t <= 168h`).
+        the external baseline participates identically to an in-series measurement in BOTH the 48-hour
+        absolute-rise window (`0 < ti - base_t <= 48h`) and the 7-day ratio window (`0 < ti - base_t <= 168h`).
+        When `prior_base_time_series` is omitted, `prior_base_cr_series` is treated as an undated pre-admission
+        baseline anchored at `t = 0` for the 7-day ratio criterion only (`0 < ti <= 168h`), matching KDIGO 2012.
     """
     empty_df = pd.DataFrame(
         columns=["pre_landmark_aki", "aki_stage1_plus", "aki_stage2_plus", "aki_first_time_hr", "n_post_cr"],
@@ -102,7 +105,8 @@ def compute_kdigo_creatinine_aki_decimal(
             except Exception:
                 ext_base_d = None
         b_t_raw = base_t_map.get(hid, np.nan)
-        ext_base_t = float(b_t_raw) if (pd.notna(b_t_raw) and np.isfinite(float(b_t_raw))) else 0.0
+        has_ext_base_t = (hid in base_t_map) and pd.notna(b_t_raw) and np.isfinite(float(b_t_raw))
+        ext_base_t = float(b_t_raw) if has_ext_base_t else 0.0
         ex_hr = exit_map.get(hid, np.inf)
         if pd.isna(ex_hr):
             ex_hr = np.inf
@@ -132,10 +136,16 @@ def compute_kdigo_creatinine_aki_decimal(
                             min_48 = vj
                 j -= 1
 
-            # Combine with strictly pre-admission baseline only when within 7 days of `ext_base_t` (closes P1-13!)
+            # Combine with pre-admission external baseline:
+            # - If timestamped (`has_ext_base_t`), enters BOTH 48h absolute-rise and 7-day ratio windows identically to in-series labs (closes P1-13!)
+            # - If undated, enters only the 7-day ratio window (`0 < ti <= 168h`) per KDIGO 2012.
             ref_7d = min_7d
-            if ext_base_d is not None and (ti > ext_base_t) and ((ti - ext_base_t) <= 168.0 + 1e-9):
-                ref_7d = ext_base_d if ref_7d is None else min(ref_7d, ext_base_d)
+            if ext_base_d is not None and (ti > ext_base_t):
+                dt_ext = ti - ext_base_t
+                if dt_ext <= 168.0 + 1e-9:
+                    ref_7d = ext_base_d if ref_7d is None else min(ref_7d, ext_base_d)
+                if has_ext_base_t and dt_ext <= 48.0 + 1e-9:
+                    min_48 = ext_base_d if min_48 is None else min(min_48, ext_base_d)
 
             rise_48 = (min_48 is not None) and ((vi - min_48) >= d03)
             ratio_15 = (ref_7d is not None) and (vi >= d15 * ref_7d)
@@ -179,6 +189,7 @@ def aalen_johansen_cif(
       status == 2: competing event (inpatient death or alive discharge before event)
       status == 0: administratively censored at horizon without event
     """
+    _validate_aligned_series(times=times, status=status)
     t = np.asarray(times, dtype=float)
     s_raw = np.asarray(status, dtype=float)
     if not (np.isfinite(horizon) and float(horizon) >= 0.0):

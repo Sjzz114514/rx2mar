@@ -1,6 +1,6 @@
 # Structured Reporting Crosswalks (PRISMA-ScR and Key RECORD-PE Items)
 
-**Manuscript:** *Medication order–administration discordance and unverified eMAR pipelines distort clinical AI and EHR studies*  
+**Manuscript:** *Unreconciled medication orders and unverified eMAR pipelines distort clinical AI and EHR studies*  
 **Target Journal:** *npj Digital Medicine* (Article)
 
 ---
@@ -11,7 +11,7 @@ Following Tricco et al (*Ann Intern Med* 2018;169:467–473), items for the PMC 
 
 | Section | Item # | PRISMA-ScR Item | Reported Location |
 |---|---:|---|---|
-| **Title** | 1 | Identify the report as a scoping review (or clarify audit scope in title/methods). | Title (`Medication order–administration discordance and unverified eMAR pipelines distort clinical AI and EHR studies`); Methods > Study design, data sources, and ethics (identifies computational reproducibility audit informed by PRISMA-ScR). |
+| **Title** | 1 | Identify the report as a scoping review (or clarify audit scope in title/methods). | Title (`Unreconciled medication orders and unverified eMAR pipelines distort clinical AI and EHR studies`); Methods > Study design, data sources, and ethics (identifies computational reproducibility audit informed by PRISMA-ScR). |
 | **Abstract** | 2 | Provide a structured summary including objectives, eligibility criteria, sources of evidence, charting methods, and results. | Abstract (unstructured single-paragraph summary per *npj Digital Medicine* style, ≤150 words, summarizing databases, audit scope, main findings, and operational implications). |
 | **Introduction** | 3 | Describe the rationale for the review in the context of what is already known. | Introduction (paragraphs 1–3). |
 | **Introduction** | 4 | Provide an explicit statement of the questions and objectives addressed. | Introduction (paragraph 4); Supplementary Note 5 (§1). |

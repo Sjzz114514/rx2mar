@@ -900,7 +900,7 @@ def clean_formulary_token(raw_label: Optional[str]) -> Optional[str]:
 BUNDLED_ASSET_SHA256_LF: Dict[str, str] = {
     "drug_ontology_v2.json": "ebca22455b685d35d57cbb6ee973dafc9c9d7445b9491192699f3e8cc7654714",
     "formulary_atc_dualtrack_v21.json": "19316cdcea2f7464b59d9387e031b5d514fc251df7d9871407200ad7713c0709",
-    "formulary_risk_atlas_v214.csv": "15d3a443bb3dc4a200ccba8397c7a7e4534cd1a990115f6236b3e3224c731f42",
+    "formulary_risk_atlas_v214.csv": "8af51f307dd6cf479cd219604719bfcbb1f580564bb7b3a218d2e109a0fc038c",
 }
 
 

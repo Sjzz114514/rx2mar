@@ -40,6 +40,8 @@ def clustered_proportion_ci(
     Compute patient-clustered proportion estimate and 95% percentile bootstrap CI,
     accounting for repeated admissions within `subject_id`.
     """
+    from .episodes import _validate_aligned_series
+    _validate_aligned_series(num_flags=num_flags, den_flags=den_flags, subject_ids=subject_ids)
     num = np.asarray(num_flags, dtype=float)
     den = np.asarray(den_flags, dtype=float)
     sids_s = pd.Series(subject_ids).reset_index(drop=True)
@@ -97,7 +99,15 @@ def four_conditional_rates(
       r4 = P(eMAR=0  | ICU_input=1)                  [ICU infusion source incompleteness, decoupled from ICU share!]
     Uses patient-clustered bootstrap 95% CIs whenever `subject_ids` is provided.
     """
-    from .episodes import _to_strict_bool, _validate_equal_length
+    from .episodes import _to_strict_bool, _validate_equal_length, _validate_aligned_series
+    _validate_aligned_series(
+        has_rx=has_rx,
+        has_admin=has_admin,
+        has_upstream_order=has_upstream_order,
+        has_emar_given=has_emar_given,
+        has_icu_input=has_icu_input,
+        subject_ids=subject_ids,
+    )
     rx = _to_strict_bool(has_rx, "has_rx")
     ad = _to_strict_bool(has_admin, "has_admin")
     up = _to_strict_bool(has_upstream_order, "has_upstream_order")
@@ -145,7 +155,8 @@ def exposure_confusion_metrics(
     seed: int = 42,
 ) -> Dict[str, float]:
     """Compute binary RECORD-PE exposure misclassification metrics (with optional patient-clustered CIs)."""
-    from .episodes import _to_strict_bool, _validate_equal_length
+    from .episodes import _to_strict_bool, _validate_equal_length, _validate_aligned_series
+    _validate_aligned_series(y_true=y_true, y_proxy=y_proxy, subject_ids=subject_ids)
     t = _to_strict_bool(y_true, "y_true").astype(int)
     p = _to_strict_bool(y_proxy, "y_proxy").astype(int)
     _validate_equal_length(y_true=t, y_proxy=p)
@@ -217,7 +228,8 @@ def differential_misclassification_test(
     outcome: np.ndarray | pd.Series,
 ) -> Dict[str, float]:
     """Test H0: Se(Y=1)==Se(Y=0) and Sp(Y=1)==Sp(Y=0) via Fisher/chi-square tests."""
-    from .episodes import _to_strict_bool, _validate_equal_length
+    from .episodes import _to_strict_bool, _validate_equal_length, _validate_aligned_series
+    _validate_aligned_series(y_true=y_true, y_proxy=y_proxy, outcome=outcome)
     t = _to_strict_bool(y_true, "y_true").astype(int)
     p = _to_strict_bool(y_proxy, "y_proxy").astype(int)
     y = _to_strict_bool(outcome, "outcome").astype(int)

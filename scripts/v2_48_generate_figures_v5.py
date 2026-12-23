@@ -171,7 +171,7 @@ def make_fig1() -> None:
 
     for cx, lbl in [
         (15.8, "Source EHR Tables"),
-        (48.8, "rx2mar v2.1.3 Engine"),
+        (48.8, "rx2mar v2.1.4 Engine"),
         (82.8, "Three-Tier Ascertainment Ladder"),
     ]:
         ax.text(cx, 31.6, lbl, ha="center", va="center", fontsize=9.6, fontweight="bold", color=C_SLATE)

@@ -53,6 +53,22 @@ def _to_strict_bool(values: np.ndarray | pd.Series, name: str = "flag") -> np.nd
     return out
 
 
+def _validate_aligned_series(*named_raw: Tuple[str, object], **kw_raw: object) -> None:
+    """Reject misaligned pandas Series/DataFrame indexes instead of silently ignoring index alignment (closes P1-15)."""
+    items = list(named_raw) + list(kw_raw.items())
+    pd_items = [(name, obj) for name, obj in items if isinstance(obj, (pd.Series, pd.DataFrame))]
+    if len(pd_items) < 2:
+        return
+    name0, obj0 = pd_items[0]
+    idx0 = obj0.index
+    for name_k, obj_k in pd_items[1:]:
+        if not idx0.equals(obj_k.index):
+            raise ValueError(
+                f"Misaligned pandas indexes between '{name0}' and '{name_k}'; "
+                f"align objects or call reset_index(drop=True) before passing."
+            )
+
+
 def _validate_equal_length(*named_arrays: Tuple[str, np.ndarray], **kw_arrays: np.ndarray) -> int:
     """Ensure all 1-D arrays have identical length (prevents silent NumPy broadcasting — closes P1-15)."""
     lengths = {name: len(arr) for name, arr in named_arrays}
@@ -124,6 +140,13 @@ def classify_five_states(
       51 = State 5a (Rx=0 & Admin=0 & Pyxis dispensing only)
       52 = State 5b (Rx=0 & Admin=0 & upstream POE/Pharmacy order only)
     """
+    _validate_aligned_series(
+        has_rx=has_rx,
+        has_admin=has_admin,
+        has_upstream_order=has_upstream_order,
+        has_explicit_not_given=has_explicit_not_given,
+        has_pyxis=has_pyxis,
+    )
     rx = _to_strict_bool(has_rx, "has_rx")
     ad = _to_strict_bool(has_admin, "has_admin")
     ord_up = _to_strict_bool(has_upstream_order, "has_upstream_order")
@@ -158,6 +181,13 @@ def build_five_extraction_paradigms(
       P4_clean_emar_only:  Filtered eMAR given only (omitting ICU inputevents bypass)
       P5_rx2mar_reconciled:Cleaned eMAR given OR ICU inputevents (rx2mar v2.0 documented admin A*)
     """
+    _validate_aligned_series(
+        rx_new_start=rx_new_start,
+        rx_active=rx_active,
+        icu_inputevents=icu_inputevents,
+        emar_any_raw=emar_any_raw,
+        emar_clean_given=emar_clean_given,
+    )
     r_new = _to_strict_bool(rx_new_start, "rx_new_start").astype(int)
     r_act = _to_strict_bool(rx_active, "rx_active").astype(int)
     icu = _to_strict_bool(icu_inputevents, "icu_inputevents").astype(int)

@@ -1509,19 +1509,61 @@ class Rx2MarEngine:
                         if has_keys.any() and e.loc[has_keys].duplicated(subset=["_rx2mar_cid", "drug", "emar_id", "emar_seq"]).any():
                             e_keyed = e.loc[has_keys].copy()
                             e_unkeyed = e.loc[~has_keys].copy()
-                            # Deterministic canonical row sort for strict permutation invariance
-                            sort_det_cols = [c for c in ["_rx2mar_cid", "drug", "emar_id", "emar_seq", "event_time", "event_txt", "route", "product_description", "dose_given", "dose_given_unit"] if c in e_keyed.columns]
+                            # Deterministic canonical row sort for strict permutation invariance (incl. pharmacy_id & has_upstream_order — P0-05!)
+                            sort_det_cols = [c for c in ["_rx2mar_cid", "drug", "emar_id", "emar_seq", "event_time", "event_txt", "pharmacy_id", "has_upstream_order", "administration_type", "route", "product_description", "dose_given", "dose_given_unit"] if c in e_keyed.columns]
                             e_keyed = e_keyed.sort_values(sort_det_cols, kind="mergesort", na_position="last")
+                            from .episodes import _to_strict_bool
                             dedup_rows = []
                             for _, grp in e_keyed.groupby(["_rx2mar_cid", "drug", "emar_id", "emar_seq"], sort=True):
-                                # Detect conflicting invariant header fields (event_time or given vs not_given class)
+                                # Detect conflicting invariant header fields (event_time, given vs not_given, pharmacy_id, has_upstream_order)
                                 uniq_times = grp["event_time"].dropna().unique()
                                 has_g = bool(grp["event_txt"].isin(giv_set).any())
                                 has_ng = bool(grp["event_txt"].isin(ng_set).any())
                                 if len(uniq_times) > 1 or (has_g and has_ng):
                                     # Quarantine conflicting duplicate header rows rather than picking arbitrary iloc[0] (P0-05!)
                                     continue
+                                ph_conflict = False
+                                sole_ph_val = None
+                                has_sole_ph = False
+                                if "pharmacy_id" in grp.columns:
+                                    ph_nonnull = grp["pharmacy_id"].dropna()
+                                    if not ph_nonnull.empty:
+                                        norm_ph = set()
+                                        for pv in ph_nonnull.tolist():
+                                            if isinstance(pv, (int, np.integer)):
+                                                norm_ph.add(str(int(pv)))
+                                            elif isinstance(pv, (float, np.floating)) and np.isfinite(pv) and float(pv).is_integer():
+                                                norm_ph.add(str(int(pv)))
+                                            else:
+                                                s_pv = str(pv).strip()
+                                                if s_pv:
+                                                    norm_ph.add(s_pv)
+                                        if len(norm_ph) > 1:
+                                            ph_conflict = True
+                                        elif len(norm_ph) == 1:
+                                            sole_ph_val = ph_nonnull.iloc[0]
+                                            has_sole_ph = True
+                                if ph_conflict:
+                                    continue
+                                up_conflict = False
+                                sole_up_val = None
+                                has_sole_up = False
+                                if "has_upstream_order" in grp.columns:
+                                    up_nonnull = grp["has_upstream_order"].dropna()
+                                    if not up_nonnull.empty:
+                                        up_arr = _to_strict_bool(up_nonnull, "has_upstream_order")
+                                        if bool(up_arr.any()) and bool((~up_arr).any()):
+                                            up_conflict = True
+                                        else:
+                                            sole_up_val = bool(up_arr[0])
+                                            has_sole_up = True
+                                if up_conflict:
+                                    continue
                                 base_r = grp.iloc[0].copy()
+                                if has_sole_ph:
+                                    base_r["pharmacy_id"] = sole_ph_val
+                                if has_sole_up:
+                                    base_r["has_upstream_order"] = sole_up_val
                                 if "route" in grp.columns:
                                     rts_g = sorted({str(x).strip() for x in grp["route"].dropna() if str(x).strip()})
                                     base_r["_all_rt_g"] = " | ".join(rts_g)
@@ -1700,13 +1742,24 @@ class Rx2MarEngine:
                             "src_admin_type", "src_icu_ordercat", "raw_label", "dose_val", "dose_unit", "dose_conflict_flag",
                         ]])
 
-        # 3) In-memory upstream pharmacy table aligned causally on COALESCE(entertime, starttime) (closes P1-05!)
+        # 3) In-memory upstream pharmacy table aligned causally on COALESCE(entertime, starttime), excluding inverted intervals (closes P1-05!)
         ph_src = src.get("pharmacy")
         if include_upstream_pharmacy and ph_src is not None and not ph_src.empty:
             p = ph_src.merge(coh_link, left_on="hadm_id", right_on="_rx2mar_hadm", how="inner").copy()
             if not p.empty:
                 st_s = pd.to_datetime(p["starttime"]) if ("starttime" in p.columns and not p["starttime"].isna().all()) else None
                 et_s = pd.to_datetime(p["entertime"]) if ("entertime" in p.columns and not p["entertime"].isna().all()) else None
+                sp_s = pd.to_datetime(p["stoptime"]) if ("stoptime" in p.columns and not p["stoptime"].isna().all()) else None
+                # Exclude inverted pharmacy orders (`stoptime < COALESCE(starttime, entertime)`) BEFORE setting causal event_time (P1-05!)
+                eff_st = st_s.fillna(et_s) if (st_s is not None and et_s is not None) else (st_s if st_s is not None else et_s)
+                if sp_s is not None and eff_st is not None:
+                    inv_ph = sp_s.notna() & eff_st.notna() & (sp_s < eff_st)
+                    if inv_ph.any():
+                        p = p.loc[~inv_ph].copy()
+                        if st_s is not None: st_s = st_s.loc[p.index]
+                        if et_s is not None: et_s = et_s.loc[p.index]
+                        sp_s = sp_s.loc[p.index]
+            if not p.empty:
                 if et_s is not None and st_s is not None:
                     p["event_time"] = et_s.fillna(st_s)
                 elif et_s is not None:
@@ -1715,8 +1768,8 @@ class Rx2MarEngine:
                     p["event_time"] = st_s
                 else:
                     p["event_time"] = pd.Series(pd.NaT, index=p.index, dtype=coh[index_col].dtype)
-                if "stoptime" in p.columns and not p["stoptime"].isna().all():
-                    p["event_end_time"] = pd.to_datetime(p["stoptime"])
+                if sp_s is not None:
+                    p["event_end_time"] = sp_s
                 else:
                     p["event_end_time"] = pd.Series(pd.NaT, index=p.index, dtype=p["event_time"].dtype)
                 med_col = "medication" if "medication" in p.columns else "drug"
@@ -2169,11 +2222,18 @@ def run_clustered_residual_diagnostic(
       - Cluster support (`>= 5` clusters full 2-df; `>= 4` clusters reduced 1-cell) + effective Wald df == 2
       - Strict separation of `aug_cluster_joint_2df_p` vs `aug_cluster_reduced_1cell_p`
     """
-    y = np.asarray(y, dtype=float)
-    rx_s = np.asarray(rx_s, dtype=int)
-    ad_s = np.asarray(ad_s, dtype=int)
+    from .episodes import _to_strict_bool, _validate_aligned_series, _validate_equal_length
+    _validate_aligned_series(y=y, rx_s=rx_s, ad_s=ad_s, cl_g=cl_g)
+    y = _to_strict_bool(y, "y").astype(float)
+    rx_s = _to_strict_bool(rx_s, "rx_s").astype(int)
+    ad_s = _to_strict_bool(ad_s, "ad_s").astype(int)
     X_s = np.asarray(X_s, dtype=float)
     cl_g = np.asarray(cl_g)
+    if X_s.ndim == 1:
+        X_s = X_s.reshape(-1, 1)
+    _validate_equal_length(y=y, rx_s=rx_s, ad_s=ad_s, cl_g=cl_g)
+    if len(X_s) != len(y):
+        raise ValueError(f"X_s row count ({len(X_s)}) must match y length ({len(y)}).")
 
     out = {
         "crude_delta_rd_pp": np.nan,
