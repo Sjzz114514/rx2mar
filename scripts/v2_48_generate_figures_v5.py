@@ -1118,7 +1118,7 @@ def make_fig6() -> None:
 
 
 # =============================================================================
-# FIGURE S1: PRISMA-ScR Flowchart (Plain English, 2 PDFs/footnotes verified)
+# FIGURE S1: PRISMA-ScR Flowchart
 # =============================================================================
 def make_fig_s1_prisma() -> None:
     fig, ax = plt.subplots(figsize=(12.2, 9.1))
@@ -1139,7 +1139,7 @@ def make_fig_s1_prisma() -> None:
 
     _rbox(ax, 57.5, 73.5, 40.5, 10.0, "#F8FAFC", C_GRAY, lw=1.0, rad=0.8)
     ax.text(77.75, 80.4, "Negative-control & sensitivity checks", ha="center", va="center", fontsize=8.2, fontweight="bold", color=C_DARK)
-    ax.text(77.75, 76.5, "• PMC 'code availability' w/o host: 0 / 147 (expanded 0 / 174)\n• Non-PMC PubMed sensitivity: 940 → 155 elig. (145 FT, 0/11 eMAR)", ha="center", va="center", fontsize=6.55, color=C_SLATE, linespacing=1.32)
+    ax.text(77.75, 76.5, "• PMC 'code availability' w/o host: 0 / 174 missed\n• Non-PMC PubMed: 940 → 933 uniq. → 155 elig. (145 FT, 0/11 eMAR)", ha="center", va="center", fontsize=6.35, color=C_SLATE, linespacing=1.32)
     _arrow(ax, 57.5, 78.5, 51.0, 78.5, C_GRAY, lw=1.1, ls="--", ms=9)
 
     _rbox(ax, 9.0, 62.5, 42.0, 7.2, "white", C_SLATE, lw=1.2, rad=0.7)
@@ -1163,7 +1163,7 @@ def make_fig_s1_prisma() -> None:
 
     _rbox(ax, 9.0, 38.2, 42.0, 7.4, "white", C_SLATE, lw=1.2, rad=0.7)
     ax.text(30.0, 42.9, "Full-text & code eligibility assessed (n = 89)", ha="center", va="center", fontsize=8.6, fontweight="bold", color=C_DARK)
-    ax.text(30.0, 40.1, "Manual adjudication: 87 JATS XML + 2 offline PDF/footnotes", ha="center", va="center", fontsize=6.9, color=C_SLATE)
+    ax.text(30.0, 40.1, "Manual full-text & repository adjudication", ha="center", va="center", fontsize=6.9, color=C_SLATE)
     _arrow(ax, 30.0, 50.3, 30.0, 45.6, C_DARK, lw=1.35)
 
     _rbox(ax, 57.5, 37.8, 40.5, 8.2, "#FFF5F5", C_ORANGE, lw=1.1, rad=0.7)
