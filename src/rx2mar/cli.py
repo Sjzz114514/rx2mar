@@ -44,7 +44,7 @@ def main(argv: list[str] | None = None) -> int:
     p_scr.add_argument("--top", type=int, default=20, help="Maximum rows to display (positive integer, default: 20).")
     p_scr.add_argument("--out", type=str, default=None, help="Optional CSV path to save screening table.")
 
-    # Subcommand 2: reconcile (safe numeric --window-start / --window-end fixing P1-11!)
+    # Subcommand 2: reconcile (safe numeric --window-start / --window-end)
     p_rec = sub.add_parser("reconcile", help="Run 3-step reconciliation (events + cohort + QC card) on MIMIC-IV or NWICU.")
     p_rec.add_argument("--db", required=True, choices=["mimic4", "nwicu"], help="Target EHR database backend.")
     p_rec.add_argument("--dsn", type=str, default="host=localhost port=5432 dbname=mimiciv user=postgres", help="PostgreSQL DSN for mimic4.")

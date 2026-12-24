@@ -211,7 +211,7 @@ def _fit_pv_strata(
     """
     Fit logistic PV models P(A*=1 | R=r, features) for r in {0, 1}, returning (params, cov, sparse_beta_ab).
     For sparse strata (<5 events or non-events), retains exact Jeffreys Beta(k + 0.5, n - k + 0.5)
-    posterior parameters for direct Beta sampling during Monte Carlo imputation (closes P1-10!).
+    posterior parameters for direct Beta sampling during Monte Carlo imputation.
     """
     fits = {}
     p_val_arr = _to_strict_bool(df_val[proxy_col], proxy_col).astype(int)
@@ -265,7 +265,7 @@ def _predict_pv_probs(
     e_obs = _to_strict_bool(df_target[proxy_col], proxy_col).astype(int)
     Xt = (df_target[feature_cols].astype(float).to_numpy() - mu) / sd
     des = np.column_stack([np.ones(len(df_target)), Xt])
-    # Initialize to NaN so any unsupported stratum can NEVER silently default to expit(0)=0.5 (closes P1-09!)
+    # Initialize to NaN so any unsupported stratum can NEVER silently default to expit(0)=0.5
     lp = np.full(len(df_target), np.nan, dtype=float)
     for r_val in (1, 0):
         mask = (e_obs == r_val)
@@ -322,14 +322,14 @@ def conditional_pv_qba_v2(
     if int(n_iter) <= 0:
         raise ValueError(f"n_iter must be a positive integer, got {n_iter}")
     feat_cols = ([outcome_col] + covariate_cols) if include_outcome_in_pv else list(covariate_cols)
-    # Outcome-free PV does NOT require outcome_col in df_val (closes P1-09!)
+    # Outcome-free PV does NOT require outcome_col in df_val
     v_cols = list(dict.fromkeys(([outcome_col] if include_outcome_in_pv else []) + [proxy_col, true_col] + covariate_cols))
     t_cols = list(dict.fromkeys([outcome_col, proxy_col] + covariate_cols + ([true_col] if true_col in df_target.columns else [])))
 
     val = df_val[v_cols].dropna().copy()
     tgt = df_target[t_cols].dropna(subset=[outcome_col, proxy_col] + covariate_cols).copy()
 
-    # Enforce strict binary {0, 1} validation before any fitting (closes P1-09!)
+    # Enforce strict binary {0, 1} validation before any fitting
     if include_outcome_in_pv:
         val[outcome_col] = _to_strict_bool(val[outcome_col], outcome_col).astype(float)
     val[proxy_col] = _to_strict_bool(val[proxy_col], proxy_col).astype(int)
@@ -473,7 +473,7 @@ def sesp_reparameterized_qba_v2(
     val = df_val[v_cols].dropna().copy()
     tgt = df_target[t_cols].dropna(subset=[outcome_col, proxy_col] + covariate_cols).copy()
 
-    # Strict binary validation on validation and target (closes P1-09!)
+    # Strict binary validation on validation and target
     val[outcome_col] = _to_strict_bool(val[outcome_col], outcome_col).astype(float)
     val[proxy_col] = _to_strict_bool(val[proxy_col], proxy_col).astype(int)
     val[true_col] = _to_strict_bool(val[true_col], true_col).astype(int)
@@ -540,7 +540,7 @@ def sesp_reparameterized_qba_v2(
     Xt_std = (Xt_raw - Xt_raw.mean(axis=0)) / sd_x
     rd_obs, lor_obs, _ = _fit_std_rd_and_lor(yt, rt.astype(float), Xt_std)
 
-    # Stratum-level target prevalence shift calibration with analytic-extrema bracketing (closes P1-08!)
+    # Stratum-level target prevalence shift calibration with analytic-extrema bracketing
     se_pt = np.clip(expit(np.clip(des_t @ se_b, -12, 12)), 1e-4, 1 - 1e-4)
     sp_pt = np.clip(expit(np.clip(des_t @ sp_b, -12, 12)), 1e-4, 1 - 1e-4)
     lp_pi = np.clip(des_t @ pi_b, -12, 12)
@@ -623,7 +623,7 @@ def sesp_reparameterized_qba_v2(
 
         cal_max_roots = max(cal_max_roots, len(roots))
         if len(roots) >= 2:
-            # Nonidentifiable multiple interior roots -> return explicit nonidentifiability status (closes P1-08!)
+            # Nonidentifiable multiple interior roots -> return explicit nonidentifiability status
             return {
                 "n_target": len(tgt),
                 "status": "nonidentifiable_multiple_calibration_roots",

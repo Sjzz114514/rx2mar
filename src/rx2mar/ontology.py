@@ -183,7 +183,7 @@ def classify_clinical_role(
     r_tokens = {tok.strip() for tok in r_low.split("|") if tok.strip()}
     at_tokens = {tok.strip() for tok in at_low.split("|") if tok.strip()}
     dt_tokens = {tok.strip() for tok in dt_low.split("|") if tok.strip()}
-    # Normalize underscores to spaces (preserving '/' for concentration units like '10 U/mL', P0-02!)
+    # Normalize underscores to spaces (preserving '/' for concentration units like '10 U/mL')
     comb = f"{d_str} {p_str} {r_low} {at_low}".strip()
     comb_norm = re.sub(r"_+", " ", comb)
 
@@ -311,7 +311,7 @@ def _resolve_route_with_source(
             return "iv", "structured"
 
     # Step 5: Same-event product/salt-form physical fallback
-    # Negation guard protects 'Non IV' / 'Not IV' / 'No IV' text in medication/product descriptions (P1-06).
+    # Negation guard protects 'Non IV' / 'Not IV' / 'No IV' text in medication/product descriptions.
     if NON_IV_NEGATION_RE.search(combined_prod):
         return "unresolved_ambiguous", "unresolved"
     # Explicit oral dosage forms (e.g., 'Oral solution, 1 mg/100 mL') MUST beat generic `/100 ml` IV volume hints!
@@ -633,7 +633,7 @@ def sanitize_lab_values(
         is_gt = rv.str.startswith(">") & ~is_ge
         is_lt = rv.str.startswith("<") & ~is_le
         is_any_c = is_ge | is_le | is_gt | is_lt
-        # Parse numeric threshold after '>', '>=', '<', '<=' for BOTH sentinel and missing valuenum (M10)
+        # Parse numeric threshold after '>', '>=', '<', '<=' for BOTH sentinel and missing valuenum
         parsed_c = pd.to_numeric(rv.str.lstrip("<>=").str.strip(), errors="coerce")
         recover_mask = (is_sentinel | num.isna()) & is_any_c & parsed_c.notna()
         num = np.where(recover_mask, parsed_c, num)
@@ -797,7 +797,7 @@ class DrugSpecV2:
         else:
             raise ValueError(f"Unsupported required_route: {self.required_route!r}")
 
-        # Enforce DrugSpecV2.allowed_routes_regex when specified (closes P1-07!)
+        # Enforce DrugSpecV2.allowed_routes_regex when specified
         if self.allowed_routes_regex:
             allowed_re = re.compile(self.allowed_routes_regex, re.I)
             resolved_sys = {"iv", "sc", "enteral", "im"}
@@ -824,7 +824,7 @@ class DrugOntologyV2:
             for key, cfg in raw.get(section, {}).items():
                 inc_re = cfg["include_regex"]
                 exc_re = cfg.get("exclude_regex")
-                # v2.1.4 runtime lexical/numeric boundary hardening for KCl without altering locked drug_ontology_v2.json (P1-07)
+                # v2.1.4 runtime lexical/numeric boundary hardening for KCl without altering locked drug_ontology_v2.json
                 if key == "potassium_chloride_replacement":
                     inc_re = inc_re.replace(
                         "k-?dur|klor-?con|micro-?k|k-?tab",

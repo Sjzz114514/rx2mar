@@ -44,7 +44,7 @@ _UNRESOLVED_ROUTES = frozenset({
     "ambiguous_detail_conflict",
 })
 
-# Preserve formulation-distinct tokens so formulation-level route rescue fires BEFORE parent expansion (P0-04)
+# Preserve formulation-distinct tokens so formulation-level route rescue fires BEFORE parent expansion
 _PRESERVE_FORMULATIONS = frozenset({
     "potassium_chloride",
     "sodium_chloride",
@@ -181,7 +181,7 @@ def _get_atlas_canonical_tokens() -> frozenset[str]:
 
 
 def _get_atlas_salt_lookup() -> dict[str, str]:
-    """Map salt-abbreviation-normalized keys -> highest-volume canonical atlas token (closes P0-04 systematically!)."""
+    """Map salt-abbreviation-normalized keys -> highest-volume canonical atlas token ( systematically!)."""
     global _ATLAS_SALT_LOOKUP_CACHE
     if _ATLAS_SALT_LOOKUP_CACHE is None:
         lookup: dict[str, str] = {}
@@ -214,7 +214,7 @@ def _canonicalize_to_atlas_salt(tok: Optional[str]) -> Optional[str]:
     if t_norm in preserved:
         return t_norm
     # Strip trailing insulin concentration / non-formulary suffixes ONLY when base matches a preserved/atlas token
-    # (closes P0-04 insulin_aspart_u-100 cross-vendor parity without ever matching insulin_syringe_u-100!)
+    # ( insulin_aspart_u-100 cross-vendor parity without ever matching insulin_syringe_u-100!)
     t_base = _INSULIN_CONC_SUFFIX_RE.sub("", t_norm).strip("_-/")
     if t_base and t_base != t_norm:
         if t_base in preserved:
@@ -234,8 +234,7 @@ def clean_nwicu_drug_token(raw_label: Optional[str]) -> Optional[str]:
     distinct clinical formulations via generalized salt-abbreviation equivalence
     (e.g., 'D5 1/2NS' -> 'd5_1/2ns', 'HYDROCORTISONE SOD SUCC (PF)' -> 'hydrocortisone_na_succ',
     'DEXAMETHASONE SODIUM PHOSPHATE 4 MG/ML' -> 'dexamethasone_sod_phosphate',
-    'INSULIN GLARGINE 100 UNIT/ML' -> 'insulin_glargine', 'NOREPINEPHRINE BITARTRATE-D5W' -> 'norepinephrine').
-    Fixes P0-03, P0-04 & P1-05!
+    'INSULIN GLARGINE 100 UNIT/ML' -> 'insulin_glargine', 'NOREPINEPHRINE BITARTRATE-D5W' -> 'norepinephrine'). & !
     """
     if raw_label is None or pd.isna(raw_label):
         return None
@@ -265,7 +264,7 @@ def clean_nwicu_drug_token(raw_label: Optional[str]) -> Optional[str]:
         flags=re.I,
     )[0].strip(" -/,()")
     b_low = re.sub(r"\s+", " ", base.lower()).strip()
-    # Strictly word-bounded prefix rules so malformed suffixes (e.g. 'methylprednisolonexyz') NEVER falsely match (P0-04!)
+    # Strictly word-bounded prefix rules so malformed suffixes (e.g. 'methylprednisolonexyz') NEVER falsely match
     if re.match(r"^piperacillin[-/\s]+tazobactam(?:\b|\s|$)", b_low):
         return "piperacillin-tazobactam"
     if re.match(r"^methylprednisolone(?:\b|\s|$)", b_low):
@@ -344,7 +343,7 @@ def _normalize_drug_query(
     for raw in drug_list:
         tok = (clean_formulary_token(raw) or raw.lower().replace(" ", "_")).lower().strip()
         canon_tok = _canonicalize_to_atlas_salt(tok) or tok
-        # Symmetric NWICU salt stripping for non-preserved formulations (e.g., 'warfarin sodium' <-> 'warfarin', P0-04!)
+        # Symmetric NWICU salt stripping for non-preserved formulations (e.g., 'warfarin sodium' <-> 'warfarin')
         stripped_tok = None
         if canon_tok not in preserved:
             cand_strip = _NWICU_SALT_SUFFIX_RE.sub("", canon_tok).strip("_-/")
@@ -397,7 +396,7 @@ def _build_complete_prefilter_stems(target_tokens: set[str]) -> Optional[list[st
     Build a guaranteed-superset prefilter stem list.
     Returns None (disabling SQL/CSV LIKE prefilter -> full safe scan) whenever ANY requested
     token has a first component < 3 chars (e.g., d5_1/2ns, na_phos, k_phos, 23_4_sodium_chloride)
-    so completeness can NEVER be violated (fixes P0-03!).
+    so completeness can NEVER be violated.
     """
     rev_trunc: dict[str, set[str]] = {}
     for raw_k, canon_v in TRUNCATED_TYPO_MAP.items():
@@ -481,7 +480,7 @@ def screen_drug_risk(
                 matched_idx.update(idxs)
                 for ii in idxs:
                     match_type_map[ii] = "exact"
-                # Ensure each query retains at least one row even under sparse-alias filtering (P2-01!)
+                # Ensure each query retains at least one row even under sparse-alias filtering
                 sub_q = df.loc[idxs]
                 q_main = (
                     sub_q["clean_tok"].astype(str).str.lower().isin(exact_keys | {q_raw_key})
@@ -645,7 +644,7 @@ class Rx2MarEngine:
         res_routes = []
         tracks = []
         for r in df.itertuples(index=False):
-            # Honor pre-resolved linked-Rx quarantine role before route classification (closes P0-03!)
+            # Honor pre-resolved linked-Rx quarantine role before route classification
             pre_q = getattr(r, "src_linked_quarantine_role", "")
             if pre_q and str(pre_q) in _NON_THERAPEUTIC_ROLES:
                 raw_routes.append(str(pre_q))
@@ -732,7 +731,7 @@ class Rx2MarEngine:
         if (idx_tz is None) != (ev_tz is None):
             raise ValueError(
                 f"Mixed timezone-aware and timezone-naive timestamps between index_col ({idx_tz}) and event_time ({ev_tz}); "
-                "normalize all timestamps to a single timezone basis (P1-16)."
+                "normalize all timestamps to a single timezone basis."
             )
         if w["event_end_time"].isna().all():
             w["event_end_time"] = pd.Series(pd.NaT, index=w.index, dtype=w["event_time"].dtype)
@@ -943,15 +942,15 @@ class Rx2MarEngine:
         """
         Fully parameterized MIMIC-IV Postgres extractor (v2.1.4):
           - ZERO SQL identifier interpolation (always aliases `cohort_key` and renames in pandas)
-          - Rejects timezone-aware cohort index_col cleanly against naive MIMIC-IV TIMESTAMP tables (P1-16)
-          - Consistent `missing_icu_endtime` ('point'|'exclude'|'open') across SQL and DataFrames (P0-06)
-          - Inverted-order filter on `ph_asof` and causal `COALESCE(entertime, starttime)` on upstream pharmacy (P1-03, P1-05)
-          - Explicit `stay_id_col` support for ICU inputevents linkage (P2-04)
+          - Rejects timezone-aware cohort index_col cleanly against naive MIMIC-IV TIMESTAMP tables
+          - Consistent `missing_icu_endtime` ('point'|'exclude'|'open') across SQL and DataFrames
+          - Inverted-order filter on `ph_asof` and causal `COALESCE(entertime, starttime)` on upstream pharmacy
+          - Explicit `stay_id_col` support for ICU inputevents linkage
         """
         if coh[index_col].dt.tz is not None:
             raise ValueError(
                 "MIMIC-IV PostgreSQL timestamps are timezone-naive; convert cohort index_col to naive timestamps "
-                "(e.g., .dt.tz_localize(None)) before querying PostgreSQL (P1-16)."
+                "(e.g., .dt.tz_localize(None)) before querying PostgreSQL."
             )
         tmp_tbl = f"rx2mar_coh_{uuid.uuid4().hex[:12]}"
         stems = _build_complete_prefilter_stems(all_target_toks)
@@ -1058,7 +1057,7 @@ class Rx2MarEngine:
                     rx_df["dose_conflict_flag"] = False
                     frames.append(rx_df)
 
-            # 2) Barcode eMAR: tuple-coherent dose/unit aggregation (P0-08!) + per-event temporal POE/Pharm joins (P1-03!)
+            # 2) Barcode eMAR: tuple-coherent dose/unit aggregation + per-event temporal POE/Pharm joins
             given_set = self.ont.mimic_given | self.ont.mimic_infusion_cont
             not_given_set = self.ont.mimic_not_given
             all_evt = sorted(given_set | not_given_set)
@@ -1083,7 +1082,7 @@ class Rx2MarEngine:
                            COALESCE(STRING_AGG(DISTINCT NULLIF(BTRIM(ed.route), ''), ' | '), '') AS ed_all_routes,
                            COALESCE(STRING_AGG(DISTINCT NULLIF(BTRIM(ed.administration_type), ''), ' | '), '') AS admin_type,
                            STRING_AGG(DISTINCT COALESCE(ed.product_description, ''), ' | ') AS prod_desc,
-                           -- Native Postgres composite tuple distinctness (fixes P0-08 & M04 whitespace trim)
+                           -- Native Postgres composite tuple distinctness with whitespace trim
                            CASE WHEN COUNT(DISTINCT ROW(NULLIF(BTRIM(ed.dose_given), ''), NULLIF(BTRIM(ed.dose_given_unit), '')))
                                      FILTER (WHERE NULLIF(BTRIM(ed.dose_given), '') IS NOT NULL OR NULLIF(BTRIM(ed.dose_given_unit), '') IS NOT NULL) = 1
                                  AND BOOL_AND(NULLIF(BTRIM(ed.dose_given), '') IS NOT NULL AND NULLIF(BTRIM(ed.dose_given_unit), '') IS NOT NULL)
@@ -1160,7 +1159,7 @@ class Rx2MarEngine:
                     em_df["src_icu_ordercat"] = ""
                     frames.append(em_df)
 
-            # 3) Independent Upstream Pharmacy Orders (aligned causally on COALESCE(entertime, starttime), P1-05!)
+            # 3) Independent Upstream Pharmacy Orders (aligned causally on COALESCE(entertime, starttime))
             if include_upstream_pharmacy:
                 lk_sql, lk_p = _like_clause("ph.medication")
                 ph_df = _q(f"""
@@ -1195,7 +1194,7 @@ class Rx2MarEngine:
                         ph_df["dose_conflict_flag"] = False
                         frames.append(ph_df)
 
-            # 4) ICU Inputevents (native stay_id_col join + consistent missing_icu_endtime policy — closes P0-06 & P2-04!)
+            # 4) ICU Inputevents (native stay_id_col join + consistent missing_icu_endtime policy)
             if include_icu_pump:
                 lk_sql, lk_p = _like_clause("d.label")
                 stay_join = "AND i.stay_id = c.stay_key" if stay_id_col is not None else ""
@@ -1328,7 +1327,7 @@ class Rx2MarEngine:
             ch = ch[ch["hadm_id"].isin(hadm_ids) & ch["drug"].notna()]
             if ch.empty:
                 continue
-            # Keep unfiltered cohort linkage pool including drug & drug_type so L1 quarantine propagates (closes P0-03!)
+            # Keep unfiltered cohort linkage pool including drug & drug_type so L1 quarantine propagates
             lk = ch.loc[ch["pharmacy_id"].notna(), ["hadm_id", "pharmacy_id", "starttime", "stoptime", "drug", "route", "drug_type", "prod_strength"]]
             if not lk.empty:
                 rx_link_chunks.append(lk)
@@ -1393,7 +1392,7 @@ class Rx2MarEngine:
         use_nw = is_nwicu if is_nwicu is not None else (self.db_type == "nwicu")
         clean_fn = clean_nwicu_drug_token if use_nw else clean_formulary_token
 
-        # Internal collision-free cohort key `_rx2mar_cid` + optional `_rx2mar_stay` (closes P2-04!)
+        # Internal collision-free cohort key `_rx2mar_cid` + optional `_rx2mar_stay`
         coh_link_dict = {
             "_rx2mar_cid": coh[id_col].to_numpy(),
             "_rx2mar_hadm": coh[hadm_col].to_numpy(),
@@ -1403,7 +1402,7 @@ class Rx2MarEngine:
         coh_link = pd.DataFrame(coh_link_dict)
         frames = []
 
-        # Raw prescription candidate table carrying drug, drug_type, route, prod_strength & L1 role (closes P0-03!)
+        # Raw prescription candidate table carrying drug, drug_type, route, prod_strength & L1 role
         rx_src = src.get("prescriptions")
         rx_link_src = src.get("prescriptions_link") if src.get("prescriptions_link") is not None else rx_src
         rx_cand = None
@@ -1433,7 +1432,7 @@ class Rx2MarEngine:
                     ]
                     rx_cand = rc[["hadm_id", "pharmacy_id", "_lk_rx_start", "_lk_route", "_lk_prod", "_lk_drug_type", "_lk_role"]].copy()
 
-        # In-memory pharmacy fallback candidate table (uses COALESCE(entertime, starttime), excludes inverted — C03!)
+        # In-memory pharmacy fallback candidate table (uses COALESCE(entertime, starttime), excludes inverted)
         ph_src_all = src.get("pharmacy")
         ph_cand = None
         if ph_src_all is not None and not ph_src_all.empty and "pharmacy_id" in ph_src_all.columns and "route" in ph_src_all.columns:
@@ -1488,7 +1487,7 @@ class Rx2MarEngine:
                         "src_admin_type", "src_icu_ordercat", "raw_label", "dose_val", "dose_unit", "dose_conflict_flag",
                     ]])
 
-        # 2) eMAR with PER-EVENT causal as-of (starttime <= charttime) linkage (fixes P0-02!)
+        # 2) eMAR with PER-EVENT causal as-of (starttime <= charttime) linkage
         em_src = src.get("emar")
         if em_src is not None and not em_src.empty:
             e = em_src.merge(coh_link, left_on="hadm_id", right_on="_rx2mar_hadm", how="inner").copy()
@@ -1506,7 +1505,7 @@ class Rx2MarEngine:
                 e["source_clean_tok"] = e["medication"].map(clean_fn)
                 e = self._expand_token_matches(e, qmap)
                 if not e.empty:
-                    # Permutation-invariant in-memory emar_detail grain dedup & header-conflict guard (closes P0-05!)
+                    # Permutation-invariant in-memory emar_detail grain dedup & header-conflict guard
                     dose_conflict_arr = np.zeros(len(e), dtype=bool)
                     all_routes_arr = np.full(len(e), "", dtype=object)
                     if "emar_id" in e.columns and "emar_seq" in e.columns:
@@ -1514,7 +1513,7 @@ class Rx2MarEngine:
                         if has_keys.any() and e.loc[has_keys].duplicated(subset=["_rx2mar_cid", "drug", "emar_id", "emar_seq"]).any():
                             e_keyed = e.loc[has_keys].copy()
                             e_unkeyed = e.loc[~has_keys].copy()
-                            # Deterministic canonical row sort for strict permutation invariance (incl. pharmacy_id & has_upstream_order — P0-05!)
+                            # Deterministic canonical row sort for strict permutation invariance (incl. pharmacy_id & has_upstream_order)
                             sort_det_cols = [c for c in ["_rx2mar_cid", "drug", "emar_id", "emar_seq", "event_time", "event_txt", "pharmacy_id", "has_upstream_order", "administration_type", "route", "product_description", "dose_given", "dose_given_unit"] if c in e_keyed.columns]
                             e_keyed = e_keyed.sort_values(sort_det_cols, kind="mergesort", na_position="last")
                             from .episodes import _to_strict_bool
@@ -1525,7 +1524,7 @@ class Rx2MarEngine:
                                 has_g = bool(grp["event_txt"].isin(giv_set).any())
                                 has_ng = bool(grp["event_txt"].isin(ng_set).any())
                                 if len(uniq_times) > 1 or (has_g and has_ng):
-                                    # Quarantine conflicting duplicate header rows rather than picking arbitrary iloc[0] (P0-05!)
+                                    # Quarantine conflicting duplicate header rows rather than picking arbitrary iloc[0]
                                     continue
                                 ph_conflict = False
                                 sole_ph_val = None
@@ -1603,7 +1602,7 @@ class Rx2MarEngine:
                                         if len(tuples_g) == 1:
                                             dv1, du1 = next(iter(tuples_g))
                                             if dv1 and du1:
-                                                # Explicitly assign the sole complete tuple regardless of row ordering (P0-05!)
+                                                # Explicitly assign the sole complete tuple regardless of row ordering
                                                 if dv_col: base_r[dv_col] = dv1
                                                 if du_col: base_r[du_col] = du1
                                             else:
@@ -1630,7 +1629,7 @@ class Rx2MarEngine:
                         e["_em_rid"] = np.arange(len(e))
                         native_rt = e["route"].fillna("").astype(str).str.strip() if "route" in e.columns else pd.Series("", index=e.index)
                         native_ps = e["product_description"].fillna("").astype(str) if "product_description" in e.columns else pd.Series("", index=e.index)
-                        # Writable NumPy copies for pandas 3.0 copy-on-write safety (C04!)
+                        # Writable NumPy copies for pandas 3.0 copy-on-write safety
                         if "has_upstream_order" in e.columns:
                             from .episodes import _to_strict_bool
                             has_up = _to_strict_bool(e["has_upstream_order"].fillna(False), "has_upstream_order")
@@ -1644,7 +1643,7 @@ class Rx2MarEngine:
                         src_all_rt = all_routes_arr.copy()
 
                         if rx_cand is not None and "pharmacy_id" in e.columns:
-                            # Filter candidate prescription links STRICTLY per eMAR row BEFORE aggregating route & role (P0-03!)
+                            # Filter candidate prescription links STRICTLY per eMAR row BEFORE aggregating route & role
                             cand_m = e[["_em_rid", "hadm_id", "pharmacy_id", "event_time"]].merge(
                                 rx_cand, on=["hadm_id", "pharmacy_id"], how="inner"
                             )
@@ -1704,7 +1703,7 @@ class Rx2MarEngine:
                                     elif rid_i in fut_rids and lit_rt[idx_i] == "":
                                         ev_src[idx_i] = "linked_rx_future_blocked"
 
-                        # In-memory pharmacy fallback when native & linked_rx routes are absent (C03!)
+                        # In-memory pharmacy fallback when native & linked_rx routes are absent
                         if ph_cand is not None and "pharmacy_id" in e.columns:
                             pm = e[["_em_rid", "hadm_id", "pharmacy_id", "event_time"]].merge(
                                 ph_cand, on=["hadm_id", "pharmacy_id"], how="inner"
@@ -1751,7 +1750,7 @@ class Rx2MarEngine:
                             "src_admin_type", "src_icu_ordercat", "raw_label", "dose_val", "dose_unit", "dose_conflict_flag",
                         ]])
 
-        # 3) In-memory upstream pharmacy table aligned causally on COALESCE(entertime, starttime), excluding inverted intervals (closes P1-05!)
+        # 3) In-memory upstream pharmacy table aligned causally on COALESCE(entertime, starttime), excluding inverted intervals
         ph_src = src.get("pharmacy")
         if include_upstream_pharmacy and ph_src is not None and not ph_src.empty:
             p = ph_src.merge(coh_link, left_on="hadm_id", right_on="_rx2mar_hadm", how="inner").copy()
@@ -1759,7 +1758,7 @@ class Rx2MarEngine:
                 st_s = pd.to_datetime(p["starttime"]) if ("starttime" in p.columns and not p["starttime"].isna().all()) else None
                 et_s = pd.to_datetime(p["entertime"]) if ("entertime" in p.columns and not p["entertime"].isna().all()) else None
                 sp_s = pd.to_datetime(p["stoptime"]) if ("stoptime" in p.columns and not p["stoptime"].isna().all()) else None
-                # Exclude inverted pharmacy orders (`stoptime < COALESCE(starttime, entertime)`) BEFORE setting causal event_time (P1-05!)
+                # Exclude inverted pharmacy orders (`stoptime < COALESCE(starttime, entertime)`) BEFORE setting causal event_time
                 eff_st = st_s.fillna(et_s) if (st_s is not None and et_s is not None) else (st_s if st_s is not None else et_s)
                 if sp_s is not None and eff_st is not None:
                     inv_ph = sp_s.notna() & eff_st.notna() & (sp_s < eff_st)
@@ -1807,7 +1806,7 @@ class Rx2MarEngine:
                         "src_admin_type", "src_icu_ordercat", "raw_label", "dose_val", "dose_unit", "dose_conflict_flag",
                     ]])
 
-        # 4) ICU inputevents with explicit stay_id_col join & backend-consistent missing_icu_endtime policy (P0-06 & P2-04!)
+        # 4) ICU inputevents with explicit stay_id_col join & backend-consistent missing_icu_endtime policy
         icu_src = src.get("inputevents")
         if include_icu_pump and icu_src is not None and not icu_src.empty:
             for req in ["hadm_id", "starttime", "amount"]:
@@ -2012,7 +2011,7 @@ def reconcile_cohort(
         has_emar_admin=("channel", lambda s: int((s == "emar_admin").any())),
         has_icu_pump=("channel", lambda s: int((s == "icu_pump").any())),
     )
-    # Linked upstream order strictly at first administration time (prevents later-admin retroactive State 3 — closes P1-05!)
+    # Linked upstream order strictly at first administration time (prevents later-admin retroactive State 3)
     if not ad_ev.empty:
         ad_with_first = ad_ev.merge(ad_agg[[id_col, "drug", "_first_admin_time"]], on=[id_col, "drug"], how="left")
         first_ad_lu = (
@@ -2041,7 +2040,7 @@ def reconcile_cohort(
     )
     rt_agg["mixed_route"] = rt_agg["_n_distinct_resolved"] > 1
 
-    # Temporally safe upstream order provenance (fixes P0-01!):
+    # Temporally safe upstream order provenance:
     #   - If Admin=1: require linked preceding POE/Pharm (`_has_linked_up == 1`) OR independent pharmacy order with `event_time <= first_admin_time`!
     #   - If Admin=0: any independent pharmacy order within window qualifies for State 52!
     ph_ev = ev[ev["channel"] == "upstream_pharmacy_order"]
@@ -2146,7 +2145,7 @@ def _evaluate_mimic_calendar_era(
     if n_tot == 0:
         return "UNKNOWN (empty cohort)"
 
-    # Strictly validate precomputed binary domain: ONLY exact {0, 1, True, False}; any string/other is invalid! (Fixes P0-11!)
+    # Strictly validate precomputed binary domain: ONLY exact {0, 1, True, False}; any string/other is invalid!
     if in_high_emar_era_col is not None:
         if in_high_emar_era_col not in cohort_df.columns:
             raise KeyError(f"in_high_emar_era_col='{in_high_emar_era_col}' not found in cohort_df")
@@ -2315,7 +2314,7 @@ def run_clustered_residual_diagnostic(
         crude_drd = float((y[ad_s == 1].mean() - y[ad_s == 0].mean()) - (y[rx_s == 1].mean() - y[rx_s == 0].mean())) * 100.0
         is_full_2df = bool(fp_ok and fn_ok)
 
-        # Pre-check exact row-space estimability BEFORE fitting (closes P0-13 aliased-covariate counterexample!)
+        # Pre-check exact row-space estimability BEFORE fitting ( aliased-covariate counterexample!)
         if is_full_2df:
             n_cl_eff = int(pd.Series(cl_g).nunique())
             X_aug = np.column_stack([np.ones(len(y)), ad_s.astype(float), rx_s.astype(float), (ad_s * rx_s).astype(float), X_s])
@@ -2433,7 +2432,7 @@ def audit_exposure(
 ) -> pd.DataFrame:
     work = reconciled_df.copy()
     if not work.empty and work.duplicated(subset=[id_col, "drug"]).any():
-        raise ValueError(f"reconciled_df contains duplicate ({id_col}, drug) rows (P2-03).")
+        raise ValueError(f"reconciled_df contains duplicate ({id_col}, drug) rows.")
     era_warning = "Not_Checked"
 
     if outcome_col is not None or covariates is not None:
@@ -2445,7 +2444,7 @@ def audit_exposure(
             missing_covs = [c for c in covariates if c not in cohort_df.columns]
             if missing_covs:
                 raise KeyError(f"Requested covariates missing from cohort_df: {missing_covs}")
-        # Validate strict binary {0, 1} outcome domain BEFORE any sample-size exit (fixes P0-13!)
+        # Validate strict binary {0, 1} outcome domain BEFORE any sample-size exit
         if outcome_col is not None:
             y_all = cohort_df[outcome_col].dropna()
             bad_vals = []
@@ -2466,7 +2465,7 @@ def audit_exposure(
         if cohort_df[id_col].duplicated().any():
             raise ValueError(f"cohort_df contains duplicate identifiers in id_col='{id_col}' (cannot merge safely).")
         if any(x is not None for x in [in_high_emar_era_col, adm_yr_lo_col, anchor_year_group_col, anchor_year_col]):
-            # Require complete calendar linkage across ALL unique reconciled cohort IDs (closes P2-03!)
+            # Require complete calendar linkage across ALL unique reconciled cohort IDs
             if not work.empty:
                 uniq_ids = pd.DataFrame({id_col: work[id_col].drop_duplicates().to_numpy()})
                 era_df = uniq_ids.merge(cohort_df, on=id_col, how="left")
@@ -2530,7 +2529,7 @@ def audit_exposure(
         med_shift = round(float(shifts.median()), 2) if len(shifts) > 0 else np.nan
         pct_gt1h = round(100.0 * float((shifts.abs() > 1.0).mean()), 2) if len(shifts) > 0 else np.nan
 
-        # Route ascertainment QC checks ANY unresolved event (not just first primary route — closes P1-08!)
+        # Route ascertainment QC checks ANY unresolved event (not just first primary route)
         if n_union == 0:
             raw_unres_pct = np.nan
             res_unres_pct = np.nan
@@ -2572,7 +2571,7 @@ def audit_exposure(
             "era_coverage_warning": era_warning,
         }
 
-        # Exploratory cluster-robust augmented residual diagnostic via shared engine/v2_41 helper (closes P0-13 & P0-16!)
+        # Exploratory cluster-robust augmented residual diagnostic via shared engine/v2_41 helper
         if outcome_col is not None and covariates is not None:
             cov_use = list(covariates)
             cl_col = subject_id_col if subject_id_col else id_col

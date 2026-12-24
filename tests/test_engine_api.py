@@ -408,7 +408,7 @@ def test_live_nwicu_norepinephrine_route_inheritance_and_not_given():
 
 
 # ------------------------------------------------------------------------------
-# 9. Round 2 independent-audit Adversarial Counterexample Regression Suite
+# 9. Route, Quarantine, and Linkage Edge-Case Regression Suite
 # ------------------------------------------------------------------------------
 
 def test_r2_p0_01_post_admin_pharmacy_not_state3_and_rowlevel_entertime():
@@ -674,7 +674,7 @@ def test_r2_cli_reconcile_negative_window_and_admittime_col(tmp_path, monkeypatc
 
 
 # ------------------------------------------------------------------------------
-# 10. Round 3 independent-audit Adversarial Counterexample Regression Suite
+# 10. Windowing, Residual Diagnostics, and Schema Edge-Case Regression Suite
 # ------------------------------------------------------------------------------
 
 def test_r3_p0_04_nwicu_vs_mimic_dexamethasone_overlapping_parity():

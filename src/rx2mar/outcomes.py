@@ -17,7 +17,7 @@ from .episodes import _to_strict_bool, _validate_aligned_series
 def _to_dec(x, *, from_float32: bool = False) -> Decimal:
     """
     Convert numeric or string creatinine value to exact Decimal without 4-decimal rounding.
-    Preserves decimal precision for np.float32 inputs via 6-significant-digit decimal formatting (closes P1-13).
+    Preserves decimal precision for np.float32 inputs via 6-significant-digit decimal formatting.
     """
     if isinstance(x, Decimal):
         return x
@@ -46,7 +46,7 @@ def compute_kdigo_creatinine_aki_decimal(
     using exact Decimal arithmetic and STRICTLY PRIOR lookback comparisons (zero future leakage!).
 
     Rules (KDIGO 2012):
-      - Nonpositive (<= 0) creatinine values are rejected prior to calculation (closes P1-13).
+      - Nonpositive (<= 0) creatinine values are rejected prior to calculation.
       - Stage 1+: (SCr(t) - min_{s in [t-48h, t)} SCr(s) >= 0.3 mg/dL)
                   OR (SCr(t) >= 1.5 * min_{s in [t-168h, t)} SCr(s))
       - Stage 2+: (SCr(t) >= 2.0 * min_{s in [t-168h, t)} SCr(s))
@@ -137,7 +137,7 @@ def compute_kdigo_creatinine_aki_decimal(
                 j -= 1
 
             # Combine with pre-admission external baseline:
-            # - If timestamped (`has_ext_base_t`), enters BOTH 48h absolute-rise and 7-day ratio windows identically to in-series labs (closes P1-13!)
+            # - If timestamped (`has_ext_base_t`), enters BOTH 48h absolute-rise and 7-day ratio windows identically to in-series labs
             # - If undated, enters only the 7-day ratio window (`0 < ti <= 168h`) per KDIGO 2012.
             ref_7d = min_7d
             if ext_base_d is not None and (ti > ext_base_t):
@@ -403,7 +403,7 @@ def paired_landmark_distortion(
     des_a_full = np.column_stack([np.ones(len(y)), a, X_std])
     b_r_init, se_r_init, ok_r = _fast_logit_irls(y, des_r_full)
     b_a_init, se_a_init, ok_a = _fast_logit_irls(y, des_a_full)
-    # Apply identical separation & identification guard to full-sample point fits as bootstrap resamples (closes P1-12!)
+    # Apply identical separation & identification guard to full-sample point fits as bootstrap resamples
     if (
         not ok_r or not ok_a
         or not np.all(np.isfinite(b_r_init)) or not np.all(np.isfinite(b_a_init))
@@ -589,7 +589,7 @@ def pd_triangulation_ancova(
         out[f"adj_se_{g}_vs_{ref_group}"] = se if (np.isfinite(se) and se > 0) else np.nan
         out[f"adj_p_{g}_vs_{ref_group}"] = float(fit.pvalues[k]) if (np.isfinite(se) and se > 0) else np.nan
 
-    # Optional TOST equivalence test between '01' and '11' — strictly gated on row-space estimability (closes P1-11!)
+    # Optional TOST equivalence test between '01' and '11' — strictly gated on row-space estimability
     if "01" in obs_groups and "11" in obs_groups:
         c_01_11 = np.zeros(X_np.shape[1], dtype=float)
         if ref_group == "11" and "g_01" in col_pos:

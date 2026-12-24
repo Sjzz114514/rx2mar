@@ -54,7 +54,7 @@ def clustered_proportion_ci(
     den = den[valid_mask]
     sids = sids_s.loc[valid_mask].to_numpy()
     if np.any(num < 0) or np.any(den < 0) or np.any(num > den + 1e-12):
-        raise ValueError("Proportion inputs must satisfy 0 <= num_flags <= den_flags elementwise (P1-14).")
+        raise ValueError("Proportion inputs must satisfy 0 <= num_flags <= den_flags elementwise.")
     tot_den = den.sum()
     if tot_den <= 0:
         return (np.nan, np.nan, np.nan)
@@ -359,7 +359,7 @@ def audit_timestamp_semantics(
     Vendor-status forensic timestamp audit (Box 1 Step 3, rx2mar v2.1.4).
 
     Stratifies eMAR records by `status_col` and quantifies four empirical artifact signatures:
-      1. Exact top-of-hour `:00:00.000000` timestamp clustering (subsecond-exact, closing P2-09).
+      1. Exact top-of-hour `:00:00.000000` timestamp clustering (subsecond-exact).
       2. Post-stop share (`charttime > stoptime`) joined on `(hadm_id, pharmacy_id)` with valid denominator exported.
       3. Post-discharge share (`charttime > dischtime`) with valid denominator exported.
       4. Distinct post-death (`charttime > deathtime`) and post-expired-discharge (`hospital_expire_flag == 1` & `charttime > dischtime`) shares.

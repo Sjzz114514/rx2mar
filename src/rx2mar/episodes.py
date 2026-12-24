@@ -54,7 +54,7 @@ def _to_strict_bool(values: np.ndarray | pd.Series, name: str = "flag") -> np.nd
 
 
 def _validate_aligned_series(*named_raw: Tuple[str, object], **kw_raw: object) -> None:
-    """Reject misaligned pandas Series/DataFrame indexes instead of silently ignoring index alignment (closes P1-15)."""
+    """Reject misaligned pandas Series/DataFrame indexes instead of silently ignoring index alignment."""
     items = list(named_raw) + list(kw_raw.items())
     pd_items = [(name, obj) for name, obj in items if isinstance(obj, (pd.Series, pd.DataFrame))]
     if len(pd_items) < 2:
@@ -70,7 +70,7 @@ def _validate_aligned_series(*named_raw: Tuple[str, object], **kw_raw: object) -
 
 
 def _validate_equal_length(*named_arrays: Tuple[str, np.ndarray], **kw_arrays: np.ndarray) -> int:
-    """Ensure all 1-D arrays have identical length (prevents silent NumPy broadcasting — closes P1-15)."""
+    """Ensure all 1-D arrays have identical length (prevents silent NumPy broadcasting)."""
     lengths = {name: len(arr) for name, arr in named_arrays}
     for name, arr in kw_arrays.items():
         lengths[name] = len(arr)

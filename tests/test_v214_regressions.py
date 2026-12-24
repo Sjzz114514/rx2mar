@@ -1,6 +1,5 @@
 """
-Adversarial regression suite for rx2mar v2.1.4 (closing ALL P0, P1, and key P2/P3 findings
-from the max-reasoning forensic software audit).
+Regression test suite for rx2mar v2.1.4 (quarantine, route resolution, deduplication, QBA, KDIGO AKI, and audit safeguards).
 """
 from __future__ import annotations
 
@@ -55,8 +54,8 @@ from rx2mar.qba import (
 )
 
 
-def test_p0_02_clinical_role_quarantine_and_u500_insulin_specificity():
-    # Every nontherapeutic counterexample from P0-02 MUST be quarantined
+def test_clinical_role_quarantine_and_u500_insulin_specificity():
+    # Every nontherapeutic counterexample from MUST be quarantined
     assert classify_clinical_role("Heparin", route_str="Dialysate") == "flush_circuit"
     assert classify_clinical_role("Heparin", route_str="IV", product_desc="Dialysate") == "flush_circuit"
     assert classify_clinical_role("Heparin (dialysate)", route_str="IV") == "flush_circuit"
@@ -76,7 +75,7 @@ def test_p0_02_clinical_role_quarantine_and_u500_insulin_specificity():
     assert classify_clinical_role("Heparin", product_desc="100 units/mL syringe") == "flush_circuit"
 
 
-def test_p0_03_nwicu_linked_rx_quarantine_propagates_dataframe_and_csv(tmp_path):
+def test_nwicu_linked_rx_quarantine_propagates_dataframe_and_csv(tmp_path):
     coh = pd.DataFrame({"hadm_id": [1], "admittime": [pd.Timestamp("2020-01-01 00:00:00")]})
     rx = pd.DataFrame({
         "hadm_id": [1],
@@ -125,7 +124,7 @@ def test_p0_03_nwicu_linked_rx_quarantine_propagates_dataframe_and_csv(tmp_path)
     assert bool(ad_mix.iloc[0]["has_linked_upstream_order"]) is False
 
 
-def test_p0_04_symmetric_normalization_and_word_boundaries():
+def test_symmetric_normalization_and_word_boundaries():
     # Suffixes stripped cleanly & malformed extensions rejected
     assert clean_formulary_token("Heparin IV") == "heparin"
     assert clean_nwicu_drug_token("methylprednisolonexyz") != "methylprednisolone"
@@ -155,7 +154,7 @@ def test_p0_04_symmetric_normalization_and_word_boundaries():
     assert len(ev_h) == 1
 
 
-def test_p0_05_permutation_invariant_emar_dedup_and_sole_dose_assignment():
+def test_permutation_invariant_emar_dedup_and_sole_dose_assignment():
     coh = pd.DataFrame({"hadm_id": [1], "admittime": [pd.Timestamp("2020-01-01 00:00:00")]})
 
     # 1) Conflicting given vs Not Given on identical (emar_id, emar_seq) -> quarantined in BOTH orders!
@@ -182,7 +181,7 @@ def test_p0_05_permutation_invariant_emar_dedup_and_sole_dose_assignment():
     assert ev_d2.loc[0, "dose_val"] == "5" and ev_d2.loc[0, "dose_unit"] == "mg" and bool(ev_d2.loc[0, "dose_conflict_flag"]) is False
 
 
-def test_p0_06_consistent_missing_icu_endtime_and_nullable_statusdescription():
+def test_consistent_missing_icu_endtime_and_nullable_statusdescription():
     coh = pd.DataFrame({"hadm_id": [1], "admittime": [pd.Timestamp("2020-01-01 00:00:00")]})
     # Stale infusion starting -120h before index with missing endtime
     ic_no_col = pd.DataFrame({"hadm_id": [1], "starttime": [pd.Timestamp("2019-12-27 00:00:00")], "amount": [100.0], "label": ["Heparin"]})
@@ -210,7 +209,7 @@ def test_p0_06_consistent_missing_icu_endtime_and_nullable_statusdescription():
     assert len(ev_na) == 1
 
 
-def test_p1_02_atlas_v214_acetylcysteine_red_and_bundled_sha256():
+def test_atlas_v214_acetylcysteine_red_and_bundled_sha256():
     scr = screen_drug_risk("acetylcysteine")
     assert len(scr) == 1
     assert "红灯" in str(scr.loc[0, "qc_badge"]) or "RED" in str(scr.loc[0, "qc_badge"]).upper()
@@ -221,7 +220,7 @@ def test_p1_02_atlas_v214_acetylcysteine_red_and_bundled_sha256():
         assert info["ok"] is True, f"Bundled asset SHA-256 mismatch for {fname}: {info}"
 
 
-def test_p1_05_causal_upstream_provenance_no_retroactive_state3():
+def test_causal_upstream_provenance_no_retroactive_state3():
     coh = pd.DataFrame({"hadm_id": [1], "admittime": [pd.Timestamp("2020-01-01 00:00:00")]})
     # Case A: Pharmacy entered at +27h (backdated starttime 0h) vs admin at +2h -> must NOT create State 3
     em = pd.DataFrame({
@@ -258,8 +257,8 @@ def test_p1_05_causal_upstream_provenance_no_retroactive_state3():
     assert int(rec_b.loc[0, "five_state_provenance"]) == 4
 
 
-def test_p1_06_p1_07_route_negation_heparin_numeric_boundaries_and_kcl_ontology():
-    # P1-06 route negations & numeric boundaries
+def test_route_negation_heparin_numeric_boundaries_and_kcl_ontology():
+    # route negations & numeric boundaries
     assert resolve_route_category("not IV", drug_name="Vancomycin") == "unresolved_ambiguous"
     assert resolve_route_category("No IV", drug_name="Vancomycin") == "unresolved_ambiguous"
     assert resolve_route_category("not for IV use", drug_name="Vancomycin") == "unresolved_ambiguous"
@@ -268,7 +267,7 @@ def test_p1_06_p1_07_route_negation_heparin_numeric_boundaries_and_kcl_ontology(
     assert resolve_route_category("Injection", product_desc="7500 units (IV bolus)", drug_name="Heparin") == "iv"
     assert resolve_route_category("", product_desc="Oral solution, 1 mg/100 mL", drug_name="TestDrug") == "enteral"
 
-    # P1-07 KCl boundaries & DrugSpecV2.allowed_routes_regex + duplicate-index safety
+    # KCl boundaries & DrugSpecV2.allowed_routes_regex + duplicate-index safety
     ont = DrugOntologyV2.from_file(Path(__file__).resolve().parents[1] / "configs" / "drug_ontology_v2.json")
     kcl = ont.drugs["potassium_chloride_replacement"]
     m_kcl, _ = kcl.match_with_route_status(
@@ -283,13 +282,13 @@ def test_p1_06_p1_07_route_negation_heparin_numeric_boundaries_and_kcl_ontology(
     m_syn, _ = syn_spec.match_with_route_status(s_dup, r_dup)
     assert list(m_syn) == [False, True]
 
-    # P3-04 hemolysis negation
+    # hemolysis negation
     assert is_hemolyzed_comment("no evidence of hemolysis") is False
     assert is_hemolyzed_comment(pd.NA) is False
 
 
-def test_p1_08_p1_09_p1_10_p2_08_qba_hardening():
-    # P1-08: Nonmonotonic Se/Sp calibration with two interior roots MUST return nonidentifiable status
+def test_qba_hardening():
+    # Nonmonotonic Se/Sp calibration with two interior roots MUST return nonidentifiable status
     rng = np.random.default_rng(123)
     n = 2000
     x = np.concatenate([np.zeros(n // 2), np.ones(n // 2)])
@@ -307,7 +306,7 @@ def test_p1_08_p1_09_p1_10_p2_08_qba_hardening():
     assert res_nm["cal_nonmonotonic"] is True
     assert res_nm["cal_max_roots"] >= 2
 
-    # P1-09: Non-binary proxy=2 or outcome=0.5 raises ValueError; outcome-free PV works without outcome_col in df_val!
+    # Non-binary proxy=2 or outcome=0.5 raises ValueError; outcome-free PV works without outcome_col in df_val!
     bad_tgt = df_val.copy()
     bad_tgt.loc[0, "r"] = 2
     with pytest.raises(ValueError):
@@ -321,21 +320,21 @@ def test_p1_08_p1_09_p1_10_p2_08_qba_hardening():
     res_of = conditional_pv_qba_v2(val_no_y, df_val, "y", "r", "a", ["x"], include_outcome_in_pv=False, n_iter=30, seed=1)
     assert res_of["status"] == "ok"
 
-    # P1-10: Sparse stratum uses Jeffreys Beta(0.5, 0.5) variance (>> 1e-6!)
+    # Sparse stratum uses Jeffreys Beta(0.5, 0.5) variance (>> 1e-6!)
     from rx2mar.qba import _fit_pv_strata
     dv_sp = pd.DataFrame({"r": [1, 1, 0, 0], "a": [1, 0, 0, 0], "x": [0.0, 1.0, 0.0, 1.0]})
     fits_sp = _fit_pv_strata(dv_sp, "r", "a", ["x"], np.array([0.5]), np.array([0.5]))
     assert fits_sp[1][1][0, 0] > 1.0  # 1/1.5 + 1/1.5 = 1.3333 vs old 1e-6
 
-    # P2-08: BetaPrior.from_counts rejects successes > trials & tipping grid includes status
+    # BetaPrior.from_counts rejects successes > trials & tipping grid includes status
     with pytest.raises(ValueError):
         BetaPrior.from_counts(2, 1)
     grid = qba_tipping_point_grid(df_val, df_val, "y", "r", "a", ["x"], odds_multipliers=(1.0,), n_iter=25, seed=1)
     assert "status" in grid.columns
 
 
-def test_p1_11_p1_12_p1_13_p2_07_outcomes_and_residual_separation():
-    # P1-11: Aliased baseline & group MUST NOT emit false TOST equivalence regardless of ref_group
+def test_outcomes_and_residual_separation():
+    # Aliased baseline & group MUST NOT emit false TOST equivalence regardless of ref_group
     g = np.repeat(["10", "01", "11"], 40)
     b = (g == "01").astype(float)
     post = b + np.tile([-0.1, 0.1], 60)
@@ -345,7 +344,7 @@ def test_p1_11_p1_12_p1_13_p2_07_outcomes_and_residual_separation():
         assert res_a.get("tost_01_vs_11_equiv_005", False) is False
         assert res_a.get("error") == "nonestimable_contrast"
 
-    # P1-12: Complete separation in paired_landmark_distortion returns error instead of aOR=1.6e10
+    # Complete separation in paired_landmark_distortion returns error instead of aOR=1.6e10
     n_sep = 60
     rx_sep = np.array([0, 1] * (n_sep // 2))
     df_sep = pd.DataFrame({
@@ -360,7 +359,7 @@ def test_p1_11_p1_12_p1_13_p2_07_outcomes_and_residual_separation():
     with pytest.raises(ValueError):
         paired_landmark_distortion(df_sep.assign(y=0.5), "y", "r", "a", ["x"], subject_col="sid", n_boot=10)
 
-    # P1-12: Quasi-separated covariate in run_clustered_residual_diagnostic MUST NOT report NOT_DETECTED
+    # Quasi-separated covariate in run_clustered_residual_diagnostic MUST NOT report NOT_DETECTED
     rng = np.random.default_rng(77)
     cells = [(1, 1), (1, 0), (0, 1), (0, 0)]
     rx_c, ad_c, y_c, x_c = [], [], [], []
@@ -381,7 +380,7 @@ def test_p1_11_p1_12_p1_13_p2_07_outcomes_and_residual_separation():
     )
     assert rd_q["residual_diagnostic_status"] == "SEPARATION_OR_NONCONVERGENCE"
 
-    # P1-13: np.float32 exact Decimal AKI, reject <=0 creatinine, string external baseline, and 7-day baseline timestamp check
+    # np.float32 exact Decimal AKI, reject <=0 creatinine, string external baseline, and 7-day baseline timestamp check
     cr_f32 = pd.DataFrame({"hadm_id": [1, 1], "hrs": [0.0, 25.0], "valuenum": np.array([1.6, 1.9], dtype=np.float32)})
     assert int(compute_kdigo_creatinine_aki_decimal(cr_f32).loc[1, "aki_stage1_plus"]) == 1
 
@@ -397,23 +396,23 @@ def test_p1_11_p1_12_p1_13_p2_07_outcomes_and_residual_separation():
     )
     assert int(res_ext_old.loc[1, "aki_stage1_plus"]) == 0
 
-    # P2-07: NaN horizon raises ValueError in Aalen-Johansen
+    # NaN horizon raises ValueError in Aalen-Johansen
     with pytest.raises(ValueError):
         aalen_johansen_cif([1.0, 2.0], [1, 0], horizon=np.nan)
 
 
-def test_p1_14_p1_15_audit_mask_bounds_broadcasting_and_timestamp_semantics():
-    # P1-14: Missing subject_id masked consistently across counts, point estimate, and CI
+def test_audit_mask_bounds_broadcasting_and_timestamp_semantics():
+    # Missing subject_id masked consistently across counts, point estimate, and CI
     r4 = four_conditional_rates([1, 1, 1], [0, 1, 1], [0, 0, 0], [0, 1, 1], [0, 0, 0], subject_ids=[None, 2, 3], n_boot=30)
     assert r4["r1_rx_not_given_n_num"] == 0 and r4["r1_rx_not_given_n_den"] == 2 and r4["r1_rx_not_given"] == 0.0
     cm = exposure_confusion_metrics([1, 1, 1], [0, 1, 1], subject_ids=[None, 2, 3], n_boot=30)
     assert cm["n"] == 2 and cm["sensitivity"] == 1.0
 
-    # P1-14: num > den raises ValueError
+    # num > den raises ValueError
     with pytest.raises(ValueError):
         clustered_proportion_ci([1, 1, 1], [0, 1, 1], [1, 2, 3])
 
-    # P1-15: Unequal lengths and fractional outcomes rejected across audit & episodes
+    # Unequal lengths and fractional outcomes rejected across audit & episodes
     with pytest.raises(ValueError):
         exposure_confusion_metrics([1], [1, 1, 1])
     with pytest.raises(ValueError):
@@ -421,7 +420,7 @@ def test_p1_14_p1_15_audit_mask_bounds_broadcasting_and_timestamp_semantics():
     with pytest.raises(ValueError):
         build_five_extraction_paradigms([1, 0], [1, 0], [1], [1, 0], [1, 0])
 
-    # Box 1 Step 3: audit_timestamp_semantics (subsecond-exact :00:00 + post-stop + post-discharge + post-death)
+    # audit_timestamp_semantics (subsecond-exact :00:00 + post-stop + post-discharge + post-death)
     em_ts = pd.DataFrame({
         "hadm_id": [1, 1, 1, 2],
         "pharmacy_id": [10, 10, 10, 20],
@@ -453,8 +452,8 @@ def test_p1_14_p1_15_audit_mask_bounds_broadcasting_and_timestamp_semantics():
     assert ts_res.loc["Applied", "semantic_audit_flag"] == "CONSISTENT_WITH_BEDSIDE_SCAN"
 
 
-def test_p1_16_p2_01_p2_02_p2_03_p3_03_tz_cli_screen_and_audit(tmp_path):
-    # P1-16: Timezone-aware cohort + open prescription (NaT stoptime) + all-null exit_col works cleanly!
+def test_tz_cli_screen_and_audit(tmp_path):
+    # Timezone-aware cohort + open prescription (NaT stoptime) + all-null exit_col works cleanly!
     coh_tz = pd.DataFrame({
         "hadm_id": [1],
         "admittime": [pd.Timestamp("2020-01-01 00:00:00", tz="UTC")],
@@ -470,13 +469,13 @@ def test_p1_16_p2_01_p2_02_p2_03_p3_03_tz_cli_screen_and_audit(tmp_path):
     ev_tz = Rx2MarEngine.from_dataframes(rx_tz, pd.DataFrame()).extract_events(coh_tz, drugs=["heparin"], window=(-6, 24), exit_col="exit_time")
     assert len(ev_tz) == 1
 
-    # P2-01: Multi-drug query preserves ca_chloride (-> calcium_chloride) alongside heparin + flags match_type
+    # Multi-drug query preserves ca_chloride (-> calcium_chloride) alongside heparin + flags match_type
     s_multi = screen_drug_risk(["heparin", "ca_chloride"])
     assert "calcium_chloride" in set(s_multi["clean_tok"])
     s_sub = screen_drug_risk("esm")
     assert (s_sub["match_type"] == "substring_suggestion").all()
 
-    # P2-02: CLI --out exports ALL rows while --top limits display only; zero-byte cohort & bad route exit 2
+    # CLI --out exports ALL rows while --top limits display only; zero-byte cohort & bad route exit 2
     out_csv = tmp_path / "high_screen.csv"
     rc = cli_main(["screen", "--triage-band", "High", "--top", "5", "--out", str(out_csv)])
     assert rc == 0
@@ -495,7 +494,7 @@ def test_p1_16_p2_01_p2_02_p2_03_p3_03_tz_cli_screen_and_audit(tmp_path):
         cli_main(["reconcile", "--db", "mimic4", "--cohort", str(ok_csv), "--drugs", "heparin", "--route", "intravenous_typo", "--out", str(tmp_path / "o2")])
     assert e2.value.code == 2
 
-    # P2-03 & P3-03: Unmatched calendar row cannot return OK; duplicate reconciled rows rejected; empty diagnostic has 29 cols
+    # Unmatched calendar row cannot return OK; duplicate reconciled rows rejected; empty diagnostic has 29 cols
     rec_2 = pd.DataFrame({
         "hadm_id": [1, 2],
         "drug": ["heparin", "heparin"],
@@ -520,8 +519,8 @@ def test_p1_16_p2_01_p2_02_p2_03_p3_03_tz_cli_screen_and_audit(tmp_path):
     assert len(qc_empty.columns) == 29
 
 
-def test_codex_round2_counterexamples():
-    # 1) P0-05/P0-03: Duplicate eMAR header with pharmacy_id linked to quarantined BASE / Medical Supplies / Peritoneal Dialysis
+def test_duplicate_header_pharmacy_qba_aki_and_atlas_regressions():
+    # Duplicate eMAR header with pharmacy_id linked to quarantined BASE / Medical Supplies / Peritoneal Dialysis
     coh = pd.DataFrame({"hadm_id": [1], "admittime": [pd.Timestamp("2020-01-01 00:00:00")]})
     for bad_dt in ("BASE", "Medical Supplies", "Peritoneal Dialysis"):
         rx_q = pd.DataFrame({
@@ -571,7 +570,7 @@ def test_codex_round2_counterexamples():
     ev_u2 = Rx2MarEngine.from_dataframes(pd.DataFrame(), em_up_b).extract_events(coh, drugs=["heparin"], window=(-6, 24))
     assert ev_u1.empty and ev_u2.empty
 
-    # 2) P1-05: Inverted independent in-memory pharmacy order (entertime < stoptime < starttime) MUST NOT yield State 3!
+    # Inverted independent in-memory pharmacy order (entertime < stoptime < starttime) MUST NOT yield State 3!
     em_1 = pd.DataFrame({
         "hadm_id": [1],
         "charttime": [pd.Timestamp("2020-01-01 03:00:00")],
@@ -592,7 +591,7 @@ def test_codex_round2_counterexamples():
     assert int(rec_inv.loc[0, "has_upstream_order"]) == 0
     assert int(rec_inv.loc[0, "five_state_provenance"]) == 4
 
-    # 3) P1-08: Closely spaced interior roots (0.15/0.78, Se=Sp=0.10/0.90, target obs_r ~ 233/309) MUST be caught!
+    # Closely spaced interior roots (0.15/0.78, Se=Sp=0.10/0.90, target obs_r ~ 233/309) MUST be caught!
     # Build deterministic validation dataset reproducing exact group prevalences 0.15/0.78 and Se=Sp=0.10/0.90
     n_g = 2000
     x_v = np.concatenate([np.zeros(n_g), np.ones(n_g)])
@@ -622,7 +621,7 @@ def test_codex_round2_counterexamples():
     assert res_close["status"] == "nonidentifiable_multiple_calibration_roots"
     assert res_close["cal_max_roots"] >= 2
 
-    # 4) P1-13: Timestamped external creatinine baseline participates in 48-hour +0.3 mg/dL rule identically to in-series lab!
+    # Timestamped external creatinine baseline participates in 48-hour +0.3 mg/dL rule identically to in-series lab!
     cr_48 = pd.DataFrame({"hadm_id": [1], "hrs": [30.0], "valuenum": [1.3]})
     res_48_in = compute_kdigo_creatinine_aki_decimal(
         cr_48, prior_base_cr_series=pd.Series({1: 1.0}), prior_base_time_series=pd.Series({1: -10.0})
@@ -633,13 +632,13 @@ def test_codex_round2_counterexamples():
     )
     assert int(res_48_out.loc[1, "aki_stage1_plus"]) == 0  # 55h gap > 48h & 1.3 < 1.5 -> does not qualify!
 
-    # 5) P1-12: Fractional outcomes/exposures rejected in run_clustered_residual_diagnostic
+    # Fractional outcomes/exposures rejected in run_clustered_residual_diagnostic
     with pytest.raises(ValueError):
         run_clustered_residual_diagnostic(
             np.array([0.5, 1.0]), np.array([1, 0]), np.array([1, 0]), np.array([[0.0], [1.0]]), np.array([1, 2])
         )
 
-    # 6) P1-15: Misaligned pandas Series indexes rejected across audit/episodes/outcomes
+    # Misaligned pandas Series indexes rejected across audit/episodes/outcomes
     s_a = pd.Series([1, 0, 1], index=[0, 1, 2])
     s_b = pd.Series([1, 0, 1], index=[2, 1, 0])
     with pytest.raises(ValueError):
@@ -649,7 +648,7 @@ def test_codex_round2_counterexamples():
     with pytest.raises(ValueError):
         aalen_johansen_cif(pd.Series([1.0, 2.0], index=[0, 1]), pd.Series([1, 0], index=[1, 0]), horizon=5.0)
 
-    # 7) P1-01: Atlas post-prior columns strictly match ontology.py resolver (M4: 442->190->190; NW: 48->47->19)
+    # Atlas post-prior columns strictly match ontology.py resolver (M4: 442->190->190; NW: 48->47->19)
     atlas = pd.read_csv(Path(__file__).resolve().parents[1] / "configs" / "formulary_risk_atlas_v214.csv")
     assert int((atlas["m4_native_unres_pct"] > 0).sum()) == 442
     assert int((atlas["m4_post_track2a_unres_pct"] > 0).sum()) == 190
@@ -663,7 +662,7 @@ def test_codex_round2_counterexamples():
     assert gluc["nw_post_prior_unres_pct"] == pytest.approx(0.0)
 
 
-def test_codex_round3_nwicu_csv_blank_string_id_and_xs_index(tmp_path):
+def test_nwicu_csv_duplicate_keys_blank_string_id_and_xs_index(tmp_path):
     coh = pd.DataFrame({"hadm_id": [1], "admittime": [pd.Timestamp("2020-01-01 00:00:00")]})
 
     # 1) String-valued blank/whitespace pharmacy_id (["", "501"] and ["  ", "501"]) across MIMIC-IV & NWICU DataFrames

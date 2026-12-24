@@ -1,8 +1,8 @@
 """
-rx2mar v2.1.2 / Protocol v2.5 — Additive Final Submission Table Builder (JMIR).
+rx2mar v2.1.4 — Final Submission Table Builder.
 
-Reads exclusively from certified v2.1.2 / v2.4 (+ Option 1 icu_before_6h) outputs and scratch B6
-exploratory CSVs. Never modifies any SHA-256-locked Protocol v2.4 file.
+Reads exclusively from certified v2.1.2 / v2.4 (+ icu_before_6h) outputs and persisted B6
+exploratory CSVs. Never modifies any SHA-256-locked archival file.
 
 Outputs written to `outputs/tables_v2/`:
   1. table_main2_11core_drugs_master.csv       : Unified 11-core-drug master table (3 archetypes).
