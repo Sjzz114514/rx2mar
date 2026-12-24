@@ -5,7 +5,7 @@ and RAW NWICU v0.1.0 CSVs (N=56,542 adms / 25,177 unique patients) in clean half
 
 Key methodological guarantees:
 1. 100% full-formulary coverage (N >= 1 saved in Supplementary Table S1; zero hand-picked ceiling!).
-2. Fixes EVERY string-normalization bug audited by GPT-6.2-Sol:
+2. Fixes string-normalization edge cases identified during code audit:
    - Preserves Fentanyl/Sildenafil/Caffeine Citrate while excluding CRRT citrate anticoagulation/potassium citrate
    - Word-bounded \\block\\b (never drops Beta Blocker)
    - Explicit multi-ingredient combo handling (Oxycodone-Acetaminophen, Ipratropium-Albuterol, etc.)
