@@ -1153,7 +1153,7 @@ def make_fig_s1_prisma() -> None:
 
     _rbox(ax, 9.0, 50.3, 42.0, 7.4, "white", C_SLATE, lw=1.2, rad=0.7)
     ax.text(30.0, 55.0, "Stage 2 title & abstract screen (n = 579)", ha="center", va="center", fontsize=8.6, fontweight="bold", color=C_DARK)
-    ax.text(30.0, 52.2, "LLM-assisted eligibility screen on 520-char abstracts", ha="center", va="center", fontsize=6.9, color=C_SLATE)
+    ax.text(30.0, 52.2, "LLM-assisted title & abstract eligibility screening", ha="center", va="center", fontsize=6.9, color=C_SLATE)
     _arrow(ax, 30.0, 62.5, 30.0, 57.7, C_DARK, lw=1.35)
 
     _rbox(ax, 57.5, 49.0, 40.5, 10.2, "#FFF5F5", C_ORANGE, lw=1.1, rad=0.7)
