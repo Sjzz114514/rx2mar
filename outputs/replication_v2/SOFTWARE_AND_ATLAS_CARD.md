@@ -10,7 +10,7 @@ Prepared in accordance with transparent software-card and dataset-datasheet docu
 - **Core Purpose:** Lightweight, drop-in upstream inpatient EHR medication reconciliation and ascertainment quality-control (QC) layer sitting ahead of observational regressions, target trial emulations, and clinical machine-learning pipelines.
 - **Supported Backends:** MIMIC-IV v3.1 (PostgreSQL: 8 clinical tables plus `d_items` and `edstays`, optional `mimiciv_ed.pyxis`), NWICU v0.1.0 (local CSV/gz: 2 medication tables, `Applied`-only eMAR default), and generic in-memory pandas DataFrames.
 - **Three-Tier Output Contract:**
-  - **Tier 1 (Reconciled):** Multichannel execution and as-of route reconciliation (`events` and 4-category/5-state `cohort_exp` exposure tables).
+  - **Tier 1 (Reconciled):** Multichannel execution and administration-aligned route reconciliation (`events` and 4-category/5-state `cohort_exp` exposure tables).
   - **Tier 2 (Reconciled):** Carried-in active order versus within-window onset timing and sequence metadata.
   - **Tier 3 (Guardrail Only):** Raw `(dose_val, dose_unit)` preservation and multi-row `dose_conflict_flag` without universal milligram-equivalent conversion.
 
@@ -20,7 +20,7 @@ Prepared in accordance with transparent software-card and dataset-datasheet docu
 
 - **Intended Use:**
   1. Pre-modeling formulary triage (`screen_drug_risk`) using the bundled offline 708-drug risk atlas.
-  2. Status-cleaned, multichannel inpatient medication extraction (`extract_events`, `reconcile_cohort`) with era, nontherapeutic quarantine, as-of route, and exit-boundary guardrails.
+  2. Status-cleaned, multichannel inpatient medication extraction (`extract_events`, `reconcile_cohort`) with era, nontherapeutic quarantine, administration-aligned route, and exit-boundary safeguards.
   3. Automated vendor timestamp-semantics diagnostics (`audit_timestamp_semantics`) and cohort-level ascertainment QC (`audit_exposure`: `p_pos`, *r*1, *r*2, Cohen κ, route QC tier, and calendar-era warnings).
   4. Secondary tipping-point sensitivity scenarios (`rx2mar.qba`) when bedside administration logs are unavailable.
 - **Out-of-Scope Uses (Do Not Use For):**
@@ -34,7 +34,7 @@ Prepared in accordance with transparent software-card and dataset-datasheet docu
 ## 3. Bundled 708-Drug Formulary Risk Atlas Datasheet
 
 - **Provenance and Privacy:** Derived strictly from aggregate summary counts on HIPAA Safe Harbor–deidentified MIMIC-IV v3.1 (`152,394` post-rollout adult admissions, `adm_yr_lo ≥ 2017`, `[-6, 24)`-h window; inclusive exit ≥24 h) with partial cross-vendor NWICU v0.1.0 matching (`340` *r*1-matched and `333` *r*2-matched entries across `56,492` admissions). Contains **zero** patient-level records.
-- **Curation and Route Resolution (`formulary_risk_atlas_v214.csv`):** From 728 initial standardized entries, 20 nontherapeutic items were quarantined at Stage 1, yielding **708 adjudicated entries** across 541 parent ingredients (270 Tier 1–2 entries with *N* ≥ 385 across 240 parent clusters; 438 descriptive Tier-3 entries). Across 708 entries, 213 multi-route entries remain native-only, 467 single-route entries receive transparent Track-2A completion, and 28 carry default-off opt-in clinical priors targeting generic parenteral routes—reducing entries with nonzero unresolved routes from **442/708** to **190/708** in MIMIC-IV and from **48** (47 post-Track-2A) to **19** under opt-in priors in NWICU.
+- **Curation and Route Resolution (`formulary_risk_atlas_v214.csv`):** From 728 initial standardized entries, 20 nontherapeutic items were removed during quarantine, yielding 708 adjudicated entries across 541 parent ingredients (270 Tier 1–2 entries with *N* ≥ 385 across 240 parent clusters; 438 descriptive Tier-3 entries). Across 708 entries, 213 multi-route entries remain native-only, 467 single-route entries receive transparent single-route completion, and 28 carry default-off optional clinical priors targeting generic parenteral routes—reducing entries with nonzero unresolved routes from 442/708 to 190/708 in MIMIC-IV and from 48 (47 after single-route completion) to 19 under optional priors in NWICU.
 - **Key Caveats:** Derived from two US academic health systems; cross-system validation confirmed moderate rank transfer (*P* < 0.001) but poor absolute out-of-sample calibration, requiring local recalibration. Low average discordance does not guarantee negligible bias under outcome-differential misclassification (eg, therapeutic IV heparin: *r*1 = 2.62%, ΔRD = −0.83 pp). In the public API, `exit_col` defaults to `None` and era checks emit warnings to allow explicit inspection; primary manuscript analyses strictly enforce `adm_yr_lo ≥ 2017` and `≤ min(dischtime, deathtime)`.
 
 ---
