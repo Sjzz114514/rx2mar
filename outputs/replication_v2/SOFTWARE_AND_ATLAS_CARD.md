@@ -6,7 +6,7 @@ Prepared in accordance with transparent software-card and dataset-datasheet docu
 
 ## 1. Software Identity and Architecture
 
-- **Package & License:** `rx2mar` v2.1.4 (Python ≥3.10; MIT license; `https://github.com/Sjzz114514/rx2mar`; 3 runtime SHA-256-verified bundled ontology, WHO ATC dual-track dictionary, and offline risk-atlas resources verified via `verify_bundled_assets()`).
+- **Package & License:** `rx2mar` v2.1.4 (Python ≥3.10; MIT license; `https://github.com/Sjzz114514/rx2mar`; 3 runtime SHA-256-verified bundled ontology, WHO ATC and route-resolution dictionary, and offline risk-atlas resources verified via `verify_bundled_assets()`).
 - **Core Purpose:** Lightweight, drop-in upstream inpatient EHR medication reconciliation and ascertainment quality-control (QC) layer sitting ahead of observational regressions, target trial emulations, and clinical machine-learning pipelines.
 - **Supported Backends:** MIMIC-IV v3.1 (PostgreSQL: 8 clinical tables plus `d_items` and `edstays`, optional `mimiciv_ed.pyxis`), NWICU v0.1.0 (local CSV/gz: 2 medication tables, `Applied`-only eMAR default), and generic in-memory pandas DataFrames.
 - **Three-Tier Output Contract:**
