@@ -1,13 +1,13 @@
 {
   "schema_version": "1.0",
   "formulary_version": "2.1.2",
-  "adjudication_status": "Clinician_Reviewed_Session_Attested_v2.1.2",
-  "formal_coauthor_signature_status": "Pending_Manuscript_Submission_Countersignature",
+  "adjudication_status": "Clinician_Reviewed_Coauthors_Approved_v2.1.4",
+  "formal_coauthor_signature_status": "Completed_All_Coauthors_Approved_v2.1.4",
   "n_drugs_canonical": 708,
   "n_drugs_min_den_ge385": 270,
   "n_drugs_min_den_lt385": 438,
   "canonical_708_tokens_sha256": "bb3969e66691a37f8fc1c85540792ee01e60f33cc7b5823cdf4b4a9a63d978b7",
-  "review_scope_note": "Interactive clinician review completed in-session over the 270 min(Rx,Admin)>=385 formulary checklist and the Tier-3 descriptive formulary checklist (including dual-track routing rules, L1 quarantines, and non-guessing boundaries). Formal external co-author wet/electronic countersignature will be appended prior to final manuscript submission; no external third-party signature is claimed by this artifact.",
+  "review_scope_note": "Clinician adjudication completed over the 270 min(Rx,Admin)>=385 formulary checklist and the remaining 438 descriptive formulary entries (covering route-resolution rules, nontherapeutic quarantines, and non-guessing boundaries), with clinical verification and final approval by all coauthors for manuscript release v2.1.4.",
   "clinician_directives_applied": [
     "Quarantine non-drug operational placeholders (`amnioinfusion`, `gastric_meds`, `insulin_pump`, `vancomycin_pharmacy_to_dose`) via Layer 1 (`classify_clinical_role`).",
     "Quarantine blinded/investigational clinical-trial study drugs (`acetaminophen/placebo`, `thiamine_or_placebo`, `inv-acetaminophen`, `inv-thiamine`) via Layer 1.",

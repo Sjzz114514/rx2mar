@@ -1,0 +1,26 @@
+pair,method,status,valid_draw_rate,cal_boundary_hit,cal_max_rx_gap,n_val,n_target,rd_true_pct,rd_est_pct,abs_err_rd_pct,aor_true,aor_est,aor_lo,aor_hi,abs_err_lor,prev_true_pct,prev_est_pct,brier,cal_slope,mc_se_lor
+Insulin -> Hypoglycemia <70,1_Naive_Rx,estimable,1.0,False,,27607,20560,0.56,0.57,0.01,1.2,1.207,0.984,1.482,0.0065,17.68,26.42,,,0.0
+Insulin -> Hypoglycemia <70,2_Marginal_Fox_QBA,estimable,1.0,False,,27607,20560,0.56,0.68,0.12,1.2,1.253,0.841,1.679,0.0435,17.68,17.93,,,
+Insulin -> Hypoglycemia <70,3_Cond_PV_NoOutcome_Y,estimable,1.0,False,,27607,20560,0.56,0.53,0.03,1.2,1.202,0.867,1.575,0.0017,17.68,17.67,0.056,0.96,0.0096
+Insulin -> Hypoglycemia <70,4_Cond_PV_Full_WithY,estimable,1.0,False,,27607,20560,0.56,1.35,0.79,1.2,1.525,1.09,2.039,0.2398,17.68,17.65,0.056,0.958,0.0103
+Insulin -> Hypoglycemia <70,5_SeSp_Reparameterized,estimable,1.0,False,0.0,27607,20560,0.56,1.17,0.61,1.2,1.425,1.081,1.957,0.172,17.68,18.89,0.0567,,
+KCl Replacement -> Hyperkalemia >=5.5,1_Naive_Rx,estimable,1.0,False,,25016,18197,1.04,1.04,0.0,1.856,1.981,1.458,2.691,0.0648,17.23,31.65,,,0.0
+KCl Replacement -> Hyperkalemia >=5.5,2_Marginal_Fox_QBA,estimable,1.0,False,,25016,18197,1.04,0.44,0.59,1.856,1.317,0.728,2.354,0.3434,17.23,19.47,,,
+KCl Replacement -> Hyperkalemia >=5.5,3_Cond_PV_NoOutcome_Y,estimable,1.0,False,,25016,18197,1.04,0.97,0.07,1.856,1.787,1.122,2.733,0.038,17.23,16.64,0.0755,0.923,0.0147
+KCl Replacement -> Hyperkalemia >=5.5,4_Cond_PV_Full_WithY,estimable,1.0,False,,25016,18197,1.04,0.64,0.4,1.856,1.507,0.732,2.414,0.2083,17.23,16.63,0.0756,0.922,0.0184
+KCl Replacement -> Hyperkalemia >=5.5,5_SeSp_Reparameterized,estimable,1.0,False,0.0,25016,18197,1.04,1.56,0.52,1.856,2.43,1.505,3.707,0.2693,17.23,20.34,0.0794,,
+IV MgSO4 -> Hypermagnesemia >=2.6 (excl OBS),1_Naive_Rx,estimable,1.0,False,,18368,15236,7.82,6.97,0.85,3.185,3.369,2.829,4.011,0.056,17.83,29.03,,,0.0
+IV MgSO4 -> Hypermagnesemia >=2.6 (excl OBS),2_Marginal_Fox_QBA,estimable,1.0,False,,18368,15236,7.82,4.03,3.8,3.185,1.949,1.268,2.805,0.4912,17.83,15.79,,,
+IV MgSO4 -> Hypermagnesemia >=2.6 (excl OBS),3_Cond_PV_NoOutcome_Y,estimable,1.0,False,,18368,15236,7.82,4.59,3.24,3.185,2.115,1.696,2.662,0.4095,17.83,18.14,0.0694,0.948,0.0074
+IV MgSO4 -> Hypermagnesemia >=2.6 (excl OBS),4_Cond_PV_Full_WithY,estimable,1.0,False,,18368,15236,7.82,4.56,3.27,3.185,2.099,1.628,2.787,0.4168,17.83,18.12,0.0694,0.949,0.0087
+IV MgSO4 -> Hypermagnesemia >=2.6 (excl OBS),5_SeSp_Reparameterized,estimable,1.0,False,0.0,18368,15236,7.82,2.32,5.5,3.185,1.508,1.08,2.025,0.748,17.83,16.66,0.0687,,
+IV Methylpred -> Hyperglycemia >=200,1_Naive_Rx,estimable,1.0,False,,25599,19338,4.72,9.75,5.03,2.101,3.511,2.456,5.02,0.5137,1.86,1.5,,,0.0
+IV Methylpred -> Hyperglycemia >=200,2_Marginal_Fox_QBA,estimable,1.0,False,,25599,19338,4.72,4.48,0.24,2.101,2.009,1.076,3.425,0.0449,1.86,2.09,,,
+IV Methylpred -> Hyperglycemia >=200,3_Cond_PV_NoOutcome_Y,estimable,1.0,False,,25599,19338,4.72,5.29,0.56,2.101,2.295,1.522,3.351,0.0884,1.86,2.2,0.0084,0.913,0.013
+IV Methylpred -> Hyperglycemia >=200,4_Cond_PV_Full_WithY,estimable,1.0,False,,25599,19338,4.72,4.66,0.06,2.101,2.082,1.226,3.169,0.0092,1.86,2.2,0.0084,0.896,0.0147
+IV Methylpred -> Hyperglycemia >=200,5_SeSp_Reparameterized,estimable,1.0,False,0.0,25599,19338,4.72,3.47,1.25,2.101,1.806,1.106,2.948,0.1514,1.86,2.08,0.0084,,
+Warfarin -> INR >=4.0 (24-120h),1_Naive_Rx,estimable,1.0,False,,26749,18632,0.9,0.87,0.03,3.807,3.777,2.091,6.824,0.008,1.67,1.94,,,0.0
+Warfarin -> INR >=4.0 (24-120h),2_Marginal_Fox_QBA,estimable,1.0,False,,26749,18632,0.9,1.09,0.19,3.807,4.417,1.897,9.763,0.1487,1.67,1.31,,,
+Warfarin -> INR >=4.0 (24-120h),3_Cond_PV_NoOutcome_Y,estimable,1.0,False,,26749,18632,0.9,0.69,0.21,3.807,3.02,1.556,5.986,0.2318,1.67,1.93,0.0048,1.061,0.0226
+Warfarin -> INR >=4.0 (24-120h),4_Cond_PV_Full_WithY,estimable,1.0,False,,26749,18632,0.9,1.0,0.11,3.807,4.169,2.123,8.158,0.0908,1.67,1.93,0.0048,1.06,0.0239
+Warfarin -> INR >=4.0 (24-120h),5_SeSp_Reparameterized,estimable,1.0,False,0.0,26749,18632,0.9,1.6,0.7,3.807,6.805,2.895,13.966,0.5808,1.67,1.38,0.0052,,

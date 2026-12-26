@@ -33,6 +33,7 @@ Reports:
 """
 from __future__ import annotations
 
+import argparse
 import os
 import re
 import sys
@@ -103,7 +104,7 @@ COVS_R10 = [
 ]
 
 
-def ensure_mimic_ecg_loaded(conn) -> int:
+def ensure_mimic_ecg_loaded(conn, overwrite_ecg_table: bool = False) -> int:
     """Idempotently load official Open-Access MIMIC-IV-ECG machine_measurements.csv into Postgres."""
     cur = conn.cursor()
     cur.execute("SELECT to_regclass('mimiciv_ecg.machine_measurements')")
@@ -114,6 +115,11 @@ def ensure_mimic_ecg_loaded(conn) -> int:
         if cnt >= 750_000:
             print(f"  [ECG DB] mimiciv_ecg.machine_measurements already loaded ({cnt:,d} rows).", flush=True)
             return cnt
+        if not overwrite_ecg_table:
+            raise RuntimeError(
+                f"mimiciv_ecg.machine_measurements already exists with {cnt:,d} rows (<750,000 expected). "
+                f"Refusing to drop an existing table; pass --overwrite-ecg-table explicitly to recreate it from {ECG_CSV}."
+            )
 
     if not ECG_CSV.exists():
         raise FileNotFoundError(f"Missing {ECG_CSV}! Complete Open-Access download first.")
@@ -124,7 +130,8 @@ def ensure_mimic_ecg_loaded(conn) -> int:
     t0 = time.time()
     print(f"  [ECG DB] Creating & loading mimiciv_ecg.machine_measurements from {ECG_CSV} ({fsize/1e6:.1f} MB)...", flush=True)
     cur.execute("CREATE SCHEMA IF NOT EXISTS mimiciv_ecg;")
-    cur.execute("DROP TABLE IF EXISTS mimiciv_ecg.machine_measurements CASCADE;")
+    if exists and overwrite_ecg_table:
+        cur.execute("DROP TABLE IF EXISTS mimiciv_ecg.machine_measurements CASCADE;")
     cur.execute("""
         CREATE TABLE mimiciv_ecg.machine_measurements (
             subject_id INT,
@@ -674,10 +681,17 @@ def _r10_boot_chunk(draw_list):
 
 
 def main():
+    parser = argparse.ArgumentParser(description="R10 (Chen et al., 2026) Ceftriaxone + PPI -> 28d ECG QVC reanalysis.")
+    parser.add_argument(
+        "--overwrite-ecg-table",
+        action="store_true",
+        help="Allow dropping and recreating an existing under-populated mimiciv_ecg.machine_measurements table.",
+    )
+    args = parser.parse_args()
     t0 = time.time()
     print("[R10 PMC13547183 v1.3] Ceftriaxone + Lansoprazole vs Other PPI -> 28d ECG QVC (Source-Informed DDI Reanalysis)...", flush=True)
     conn = psycopg2.connect(host="localhost", port=5432, dbname="mimiciv", user="postgres")
-    ensure_mimic_ecg_loaded(conn)
+    ensure_mimic_ecg_loaded(conn, overwrite_ecg_table=args.overwrite_ecg_table)
     adm_meta, cov_static, ecg_df, k_labs, qt_rx, ep_dict = extract_all_arms_and_outcomes(conn)
     conn.close()
 

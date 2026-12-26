@@ -695,7 +695,7 @@ def run_module1_models(df_wf: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame,
                 col_pos = idx_c + 1
                 beta_j = float(res_cl.params[col_pos])
                 se_cl = float(se_cl_vec[col_pos])
-                p_cl = float(2.0 * (1.0 - stats.norm.cdf(abs(beta_j) / max(se_cl, 1e-12))))
+                p_cl = float(2.0 * stats.norm.sf(abs(beta_j) / max(se_cl, 1e-12)))
                 se_hc0 = float(se_hc0_vec[col_pos])
                 is_dom = nm.startswith("dom_")
                 # Exact local derivative scaled per +10 pp (never evaluates outside simplex!)

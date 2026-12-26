@@ -20,6 +20,9 @@ outputs/literature_v2/
 outputs/replication_v2/cloned_repos/
 outputs/replication_v2/v24_repo_completeness_audit/
 outputs/tables_v2/archive_*/
+!outputs/tables_v2/archive_v211/
+outputs/tables_v2/archive_v211/*
+!outputs/tables_v2/archive_v211/table_s_formulary_all719_bilingual_adjudication.csv
 outputs/figures/
 outputs/figures_v2/
 outputs/figures_v4/

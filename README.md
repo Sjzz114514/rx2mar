@@ -23,6 +23,22 @@ With rx2mar (drop-in upstream reconciliation & audit layer):
 
 ---
 
+## Installation
+
+Install directly from this repository (Python ≥3.10; not published to PyPI):
+
+```bash
+git clone https://github.com/Sjzz114514/rx2mar.git
+cd rx2mar
+pip install -e ".[dev]"
+pytest tests/ -v
+
+# Optional full manuscript replication dependencies (PyTorch, LightGBM, pycatch22)
+pip install -e ".[dev,replication]"
+```
+
+---
+
 ## Quickstart
 
 ### Step 0 — Instant Offline Formulary Discordance Screen (No Database Needed)
@@ -115,7 +131,7 @@ python -m rx2mar reconcile --db mimic4 --dsn "host=localhost dbname=mimiciv user
 - **No universal milligram-equivalent dose conversion** across all 708 drugs (unambiguous single-row doses are preserved; conflicting multi-component detail rows are flagged via `dose_conflict_flag`).
 - **No silent clinical indication guessing** (Layer 4 clinical intent overlays remain explicit opt-in configs; Track 1 raw and Track 2A single-route rescue provenance are kept separate).
 - **Order-only databases (e.g., eICU-CRD)** cannot directly recover bedside execution; `rx2mar.qba` provides secondary quantitative bias & tipping-point sensitivity tools only.
-- **Interval, schema & scope notes:** Intervals ending exactly at the lower window boundary count as overlapping (inclusive endpoint contact). Missing ICU infusion `endtime` defaults to `missing_icu_endtime="point"` (consistent across DataFrames and PostgreSQL `COALESCE(endtime, starttime)`; `"exclude"` and `"open"` are also supported explicitly). The public engine treats missing prescription `stoptime` as open-ended within the window (whereas the analytical warehouse helper `episodes.compute_active_order_flag` defaults to a 168-h cap). The core `pip install rx2mar` package provides reusable reconciliation, route-resolution, timestamp-semantics auditing (`audit_timestamp_semantics`), runtime SHA-256 verification (`verify_bundled_assets`), KDIGO AKI, Aalen–Johansen, landmark distortion, ANCOVA/TOST, and QBA primitives; full manuscript reproduction scripts live under `scripts/v2_*.py` (requiring optional `pip install -e ".[replication]"` for PyTorch/LightGBM/pycatch22 replications), and full raw-table warehouse rebuilds (`v2_10a`/`v2_10b`/`v2_20`/`v2_40`, distinct from standalone `pip install rx2mar` primitives) require credentialed local PhysioNet databases and the local 719-entry adjudication input (with high-level formulary token extraction using canonical tokens rather than `DrugOntologyV2` compound scenario matchers). MIMIC-IV PostgreSQL uses 8 principal clinical tables plus `icu.d_items` and (when MIMIC-IV-ED is installed) `ed.edstays`. Legacy v1 `rx2mar.adapters` extractors were retired in `v2.1.3` (importable stubs redirect to `connect_mimic4` / `connect_nwicu`).
+- **Interval, schema & scope notes:** Intervals ending exactly at the lower window boundary count as overlapping (inclusive endpoint contact). Missing ICU infusion `endtime` defaults to `missing_icu_endtime="point"` (consistent across DataFrames and PostgreSQL `COALESCE(endtime, starttime)`; `"exclude"` and `"open"` are also supported explicitly). The public engine treats missing prescription `stoptime` as open-ended within the window (whereas the analytical warehouse helper `episodes.compute_active_order_flag` defaults to a 168-h cap). The core `rx2mar` package (installed locally via `pip install -e .`) provides reusable reconciliation, route-resolution, timestamp-semantics auditing (`audit_timestamp_semantics`), runtime SHA-256 verification (`verify_bundled_assets`), KDIGO AKI, Aalen–Johansen, landmark distortion, ANCOVA/TOST, and QBA primitives; full manuscript reproduction scripts live under `scripts/v2_*.py` (requiring optional `pip install -e ".[replication]"` for PyTorch/LightGBM/pycatch22 replications), and full raw-table warehouse rebuilds (`v2_10a`/`v2_10b`/`v2_20`/`v2_40`, distinct from standalone package primitives) require credentialed local PhysioNet databases (with high-level formulary token extraction using canonical tokens rather than `DrugOntologyV2` compound scenario matchers). MIMIC-IV PostgreSQL uses 8 principal clinical tables plus `icu.d_items` and (when MIMIC-IV-ED is installed) `ed.edstays`. Legacy v1 `rx2mar.adapters` extractors were retired in `v2.1.3` (importable stubs redirect to `connect_mimic4` / `connect_nwicu`).
 
 ---
 
@@ -132,12 +148,11 @@ python -m rx2mar reconcile --db mimic4 --dsn "host=localhost dbname=mimiciv user
 
 ---
 
-## Installation & Verification
-```bash
-# Core package + unit/regression tests
-pip install -e ".[dev]"
-pytest tests/ -v
+## Repository-to-Manuscript Supplementary Figure Map
 
-# Optional full manuscript replication dependencies (PyTorch, LightGBM, pycatch22)
-pip install -e ".[dev,replication]"
-```
+| Manuscript Figure | Repository File (`outputs/figures_v5/`) | Content |
+|---|---|---|
+| Supplementary Fig. 1 | `FigS3_v5_qba_sensitivity_and_tipping.png` / `.pdf` | Auxiliary QBA temporal holdout and tipping-point grids |
+| Supplementary Fig. 2 | `FigS2_v5_nwicu_confirmed_forensics.png` / `.pdf` | NWICU `Confirmed` timestamp forensics and biomarker attenuation |
+| Supplementary Fig. 3 | `FigS1_v5_prisma_scr_flow.png` / `.pdf` | PRISMA-ScR screening flowchart (PMC open-code audit, *n* = 1,142) |
+| Supplementary Fig. 4 | `FigS4_v5_replication_equiv_and_structural.png` / `.pdf` | Secondary published-study replication contrasts complementing Fig. 6 |
