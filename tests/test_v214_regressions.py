@@ -749,3 +749,61 @@ def test_nwicu_csv_duplicate_keys_blank_string_id_and_xs_index(tmp_path):
     X_rev = pd.DataFrame({"x": [1.0, 2.0, 3.0, 4.0]}, index=[3, 2, 1, 0])
     with pytest.raises(ValueError):
         run_clustered_residual_diagnostic(s_idx, s_idx, s_idx, X_rev, s_idx)
+
+
+def test_inputevents_requires_stay_id_when_stay_id_col_specified():
+    coh = pd.DataFrame({
+        "stay_id": [101, 102],
+        "hadm_id": [1, 1],
+        "admittime": [pd.Timestamp("2020-01-01 00:00:00"), pd.Timestamp("2020-01-01 12:00:00")],
+    })
+    icu_missing_stay = pd.DataFrame({
+        "hadm_id": [1],
+        "starttime": [pd.Timestamp("2020-01-01 02:00:00")],
+        "endtime": [pd.Timestamp("2020-01-01 04:00:00")],
+        "amount": [2.0],
+        "label": ["Magnesium Sulfate"],
+    })
+    eng = Rx2MarEngine.from_dataframes(pd.DataFrame(), pd.DataFrame(), inputevents=icu_missing_stay, db_type="mimic4")
+    with pytest.raises(ValueError, match="stay_id"):
+        eng.extract_events(coh, drugs=["magnesium_sulfate"], window=(-6, 24), id_col="stay_id", hadm_col="hadm_id", stay_id_col="stay_id")
+
+
+def test_blank_ids_do_not_cross_link_or_collapse_emar_rows():
+    coh = pd.DataFrame({"hadm_id": [1], "admittime": [pd.Timestamp("2020-01-01 00:00:00")]})
+    rx = pd.DataFrame({
+        "hadm_id": [1],
+        "pharmacy_id": ["   "],
+        "starttime": [pd.Timestamp("2020-01-01 00:30:00")],
+        "stoptime": [pd.Timestamp("2020-01-01 12:00:00")],
+        "drug": ["Magnesium Sulfate"],
+        "route": ["IV"],
+    })
+    em = pd.DataFrame({
+        "hadm_id": [1, 1],
+        "pharmacy_id": ["", " "],
+        "emar_id": ["", "   "],
+        "emar_seq": ["", ""],
+        "charttime": [pd.Timestamp("2020-01-01 02:00:00"), pd.Timestamp("2020-01-01 08:00:00")],
+        "medication": ["Warfarin", "Warfarin"],
+        "event_txt": ["Administered", "Administered"],
+        "route": ["", ""],
+    })
+    eng = Rx2MarEngine.from_dataframes(rx, em, db_type="mimic4")
+    ev = eng.extract_events(coh, drugs=["warfarin"], window=(-6, 24))
+    em_rows = ev[ev["channel"] == "emar_admin"]
+    assert len(em_rows) == 2
+    assert not em_rows["has_linked_upstream_order"].any()
+    assert (em_rows["route_evidence_source"] != "linked_rx_asof_inherited").all()
+
+
+def test_audit_timestamp_semantics_zero_valid_timestamps_flag():
+    em = pd.DataFrame({
+        "hadm_id": [1, 2],
+        "event_txt": ["BlankTimeStatus", "BlankTimeStatus"],
+        "charttime": [pd.NaT, None],
+    })
+    res = audit_timestamp_semantics(em)
+    assert len(res) == 1
+    assert res.iloc[0]["n_valid_time"] == 0
+    assert res.iloc[0]["semantic_audit_flag"] == "INSUFFICIENT_VALID_TIMESTAMPS"

@@ -2,7 +2,7 @@
 Pillar 3B — Clock B Common-Population Landmark Association Distortion, Aalen-Johansen Competing Risks,
 4-Cell Ascertainment Audits, Symmetric Active-Comparator Decomposition, and 5-Paradigm Outcome Benchmark.
 
-Implements EVERY senior-editor methodological requirement:
+Methodological safeguards implemented:
   - Fixed common eligible population per drug-outcome pair -> G-computation standardized ΔRD (PRIMARY),
     standardized RR & paired Δlog(aOR) (secondary), and scale-invariant OW (sensitivity), all with
     subject-clustered bootstrap refitting all nuisance models inside every resample!

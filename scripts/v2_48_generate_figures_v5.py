@@ -1070,9 +1070,19 @@ def make_fig6() -> None:
     ax_e.axvspan(-np.log(1.25), np.log(1.25), color="#EEF2F6", alpha=0.9, zorder=0, label="×1.25 (±0.223)")
     ax_e.axvspan(-np.log(1.10), np.log(1.10), color="#D9E8F5", alpha=0.9, zorder=1, label="×1.10 (±0.095)")
     ax_e.axvline(0.0, color=C_DARK, linestyle="--", linewidth=0.9, zorder=2)
+    r10_boot = pd.read_csv(REP / "R10_PMC13547183_paired_subject_bootstrap.csv")
+    r10_hi = r10_boot[(r10_boot["population"] == "High_eMAR_Strict_ge2017") & (r10_boot["metric"] == "cox_log_hr") & (r10_boot["arm_or_contrast"] == "C-A")]
+    r10_map = {
+        "R10 (Common BaseECG)": r10_hi[r10_hi["boot_scope"] == "Strict_Common_BaseECG"].iloc[0],
+        "R10 (Union Base+Fu ECG)": r10_hi[r10_hi["boot_scope"] == "Union_BaseAndFuECG"].iloc[0],
+    }
     for i, (key, lbl) in enumerate(hr_items):
-        r = m3[m3["study_id"] == key].iloc[0]
-        est, lo, hi = float(r["est"]), float(r["ci_lo"]), float(r["ci_hi"])
+        if key in r10_map:
+            r = r10_map[key]
+            est, lo, hi = float(r["estimate"]), float(r["ci_lo"]), float(r["ci_hi"])
+        else:
+            r = m3[m3["study_id"] == key].iloc[0]
+            est, lo, hi = float(r["est"]), float(r["ci_lo"]), float(r["ci_hi"])
         ax_e.errorbar(
             est, i, xerr=[[max(0.0, est - lo)], [max(0.0, hi - est)]],
             fmt="o", color=C_BLUE, capsize=2.8, markersize=5.8, linewidth=1.55, zorder=4,

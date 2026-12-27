@@ -1,6 +1,6 @@
 """
 Pillar 3A — Clock A Pharmacodynamic Triangulation (MIMIC-IV v3.1 + NWICU v0.1.0).
-Implements EVERY senior-editor methodological requirement:
+Methodological safeguards implemented:
   1. Three distinct time-aligned comparisons:
        - `11 vs 10` anchored to a COMMON decision opportunity (`scheduletime` if present, else `rx_start_hr`)!
        - `01 vs 11` anchored to ACTUAL documented administration time (`first_admin_24h`) WITH TOST equivalence!

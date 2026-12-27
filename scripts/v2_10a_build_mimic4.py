@@ -1,6 +1,6 @@
 """
 rx2mar v2.0 Production Warehouse Builder — MIMIC-IV v3.1
-Fixes EVERY verified v1.0 & senior-editor audit finding:
+Core MIMIC-IV v3.1 cohort construction safeguards:
   1. Inferred calendar periods using admission-shifted anchor years (separating low-eMAR <=2013,
      transition 2014-2016, and high-eMAR >=2017: 2017-2019 vs 2020-2022 for patient-disjoint QBA).
   2. Strictly pre-landmark covariates (`icu_before_24h`, `icu_before_6h`, admitting `OBS`/`SURG` service,

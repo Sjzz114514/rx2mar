@@ -51,7 +51,7 @@ import rx2mar
 rx2mar.screen_drug_risk(["heparin", "methylprednisolone", "clopidogrel", "haloperidol", "fentanyl"])
 
 # List systemic drugs flagged >=20% same-direction discordance in BOTH MIMIC-IV and NWICU
-# (uses stored atlas flags requiring minimum denominator support: 62 flagged entries)
+# (uses stored atlas flags requiring minimum denominator support: 56 systemic entries; 62 across all domains)
 rx2mar.screen_drug_risk(dual_hospital_same_dir_only=True, domain="Systemic_Therapeutic", top_n=15)
 ```
 
@@ -152,7 +152,7 @@ python -m rx2mar reconcile --db mimic4 --dsn "host=localhost dbname=mimiciv user
 
 | Manuscript Figure | Repository File (`outputs/figures_v5/`) | Content |
 |---|---|---|
-| Supplementary Fig. 1 | `FigS3_v5_qba_sensitivity_and_tipping.png` / `.pdf` | Auxiliary QBA temporal holdout and tipping-point grids |
-| Supplementary Fig. 2 | `FigS2_v5_nwicu_confirmed_forensics.png` / `.pdf` | NWICU `Confirmed` timestamp forensics and biomarker attenuation |
-| Supplementary Fig. 3 | `FigS1_v5_prisma_scr_flow.png` / `.pdf` | PRISMA-ScR screening flowchart (PMC open-code audit, *n* = 1,142) |
-| Supplementary Fig. 4 | `FigS4_v5_replication_equiv_and_structural.png` / `.pdf` | Secondary published-study replication contrasts complementing Fig. 6 |
+| Supplementary Fig. 1 | `FigS3_v5_qba_sensitivity_and_tipping.png` | Auxiliary QBA temporal holdout and tipping-point grids |
+| Supplementary Fig. 2 | `FigS2_v5_nwicu_confirmed_forensics.png` | NWICU `Confirmed` timestamp forensics and biomarker attenuation |
+| Supplementary Fig. 3 | `FigS1_v5_prisma_scr_flow.png` | PRISMA-ScR screening flowchart (PMC open-code audit, *n* = 1,142) |
+| Supplementary Fig. 4 | `FigS4_v5_replication_equiv_and_structural.png` | Secondary published-study replication contrasts complementing Fig. 6 |

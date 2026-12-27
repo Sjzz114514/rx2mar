@@ -5,9 +5,10 @@ Title: Ceftriaxone + Lansoprazole vs Other PPIs (Omeprazole/Pantoprazole) and
        28-Day ECG QT/Ventricular-Arrhythmia Composite (QVC) Outcome.
 
 Transparent Fidelity Classification: **Source-Informed DDI Reanalysis**
-  - Uses exact verbatim `00_project_config.sql`, `01_cohort_exposure_windows.sql`,
+  - Adapts the published SQL/R workflow (`00_project_config.sql`, `01_cohort_exposure_windows.sql`,
     `02_ecg_window_extraction.sql`, `03_qvc_outcome_definitions.sql`,
-    `05_model_dataset_export.sql`, and `R/01_descriptive_survival_models.R`!
+    `05_model_dataset_export.sql`, and `R/01_descriptive_survival_models.R`) with standard
+    interval-overlap episode matching (including enclosing PPI episodes).
   - Because the public repo redacted `icd_risk_factors` and `qt_risk_drugs` to CSV
     templates (`04_baseline_covariates_public.sql`), standard clinical ICD-9/10 prefixes
     and CredibleMeds known/possible QT-prolonging drug patterns are transparently
@@ -190,8 +191,8 @@ def merge_episodes_python(df_int: pd.DataFrame, grace_hr: float = 24.0) -> pd.Da
     return ep[["subject_id", "hadm_id", "drug_key", "start_t", "stop_t"]]
 
 
-def build_overlapping_ddi_episodes(cef_ep: pd.DataFrame, ppi_ep: pd.DataFrame, grace_hr: float = 24.0) -> pd.DataFrame:
-    """Exact replica of `01_cohort_exposure_windows.sql` lines 110-156."""
+def build_overlapping_ddi_episodes(cef_ep: pd.DataFrame, ppi_ep: pd.DataFrame) -> pd.DataFrame:
+    """Build overlapping ceftriaxone-PPI episodes using standard interval overlap (adapting 01_cohort_exposure_windows.sql)."""
     if cef_ep.empty or ppi_ep.empty:
         return pd.DataFrame(columns=["subject_id", "hadm_id", "ppi_generic", "lansoprazole_group", "index_time", "overlap_endtime"])
     c = cef_ep.rename(columns={"start_t": "cef_start", "stop_t": "cef_stop"})[["subject_id", "hadm_id", "cef_start", "cef_stop"]]
@@ -254,7 +255,7 @@ def extract_all_arms_and_outcomes(conn):
         df_x["start_t"] = pd.to_datetime(df_x["start_t"])
         df_x["stop_t"] = pd.to_datetime(df_x["stop_t"])
 
-    ep_a = build_overlapping_ddi_episodes(merge_episodes_python(cef_a_raw, 24.0), merge_episodes_python(ppi_a_raw, 24.0), 24.0)
+    ep_a = build_overlapping_ddi_episodes(merge_episodes_python(cef_a_raw, 24.0), merge_episodes_python(ppi_a_raw, 24.0))
     print(f"    Arm A' Full v3.1 overlapping episodes: {len(ep_a):,d} (Lansoprazole={int(ep_a['lansoprazole_group'].sum()):,d})", flush=True)
 
     # 3. Pre-resolve Ceftriaxone & PPI eMAR medication strings via `emar_idx04` index-only scan!
@@ -314,7 +315,6 @@ def extract_all_arms_and_outcomes(conn):
     ep_b = build_overlapping_ddi_episodes(
         merge_episodes_python(em_b[em_b["drug_key"] == "CEFTRIAXONE"][["subject_id", "hadm_id", "drug_key", "start_t", "stop_t"]], 24.0),
         merge_episodes_python(em_b[em_b["drug_key"] != "CEFTRIAXONE"][["subject_id", "hadm_id", "drug_key", "start_t", "stop_t"]], 24.0),
-        24.0,
     )
 
     # Arm C ICU `inputevents` component (Ceftriaxone + Pantoprazole/PPI infusions, excl Rewritten, amount>0, <= exit_time)
@@ -367,7 +367,6 @@ def extract_all_arms_and_outcomes(conn):
         return build_overlapping_ddi_episodes(
             merge_episodes_python(comb[comb["drug_key"] == "CEFTRIAXONE"], 24.0),
             merge_episodes_python(comb[comb["drug_key"] != "CEFTRIAXONE"], 24.0),
-            24.0,
         )
 
     ep_c24 = build_arm_c(24.0)
@@ -382,7 +381,7 @@ def extract_all_arms_and_outcomes(conn):
     # ECG records with exact Bazett QTc (guarding 29999 MIMIC-IV-ECG missing sentinel!)
     cur.execute("""
         SELECT
-            subject_id, ecg_time,
+            subject_id, study_id, ecg_time,
             CASE
                 WHEN qrs_onset IS NOT NULL AND t_end IS NOT NULL
                  AND qrs_onset >= 0 AND qrs_onset < 2000 AND t_end > qrs_onset AND (t_end - qrs_onset) < 1000
@@ -407,7 +406,7 @@ def extract_all_arms_and_outcomes(conn):
         WHERE subject_id = ANY(%s)
           AND ecg_time IS NOT NULL
     """, (all_subjs,))
-    ecg_df = pd.DataFrame(cur.fetchall(), columns=["subject_id", "ecg_time", "qtc_ms", "qt_txt", "pvc_txt"])
+    ecg_df = pd.DataFrame(cur.fetchall(), columns=["subject_id", "study_id", "ecg_time", "qtc_ms", "qt_txt", "pvc_txt"])
     ecg_df["ecg_time"] = pd.to_datetime(ecg_df["ecg_time"])
     # Additional physiologic sanity check: drop impossible QTc < 200 or > 900
     ecg_df.loc[(ecg_df["qtc_ms"] < 200) | (ecg_df["qtc_ms"] > 900), "qtc_ms"] = np.nan
@@ -500,13 +499,16 @@ def assemble_arm_dataset(
     d = d.reset_index(drop=True)
     d["exposure_id"] = np.arange(len(d))
 
-    # 1. Baseline ECG: most recent in [index_time - 72h, index_time]
+    # 1. Baseline ECG: single latest complete row in [index_time - 72h, index_time] (deterministic study_id tie-break)
     em = d[["exposure_id", "subject_id", "index_time"]].merge(ecg_df, on="subject_id", how="inner")
     base_cand = em[(em["ecg_time"] <= em["index_time"]) & (em["ecg_time"] >= em["index_time"] - pd.Timedelta(hours=72))]
-    base_ecg = base_cand.sort_values(["exposure_id", "ecg_time"]).groupby("exposure_id").last().reset_index()
-    base_ecg = base_ecg.rename(columns={"qtc_ms": "baseline_qtc_ms", "qt_txt": "base_qt_txt", "pvc_txt": "base_pvc_txt"})[
-        ["exposure_id", "baseline_qtc_ms", "base_qt_txt", "base_pvc_txt"]
-    ]
+    base_ecg = (
+        base_cand.sort_values(["exposure_id", "ecg_time", "study_id"], kind="mergesort")
+        .drop_duplicates("exposure_id", keep="last")
+        .rename(columns={"qtc_ms": "baseline_qtc_ms", "qt_txt": "base_qt_txt", "pvc_txt": "base_pvc_txt"})[
+            ["exposure_id", "baseline_qtc_ms", "base_qt_txt", "base_pvc_txt"]
+        ]
+    )
 
     # 2. Follow-up ECGs: (index_time, index_time + 28d]
     fu = em[(em["ecg_time"] > em["index_time"]) & (em["ecg_time"] <= em["index_time"] + pd.Timedelta(days=28))].copy()
@@ -518,7 +520,11 @@ def assemble_arm_dataset(
     fu["any_qvc"] = fu["ev_qt_txt"] | fu["ev_pvc_txt"] | fu["ev_qtc500"] | fu["ev_dqtc60"]
 
     fu_has_ecg = set(fu["exposure_id"].unique())
-    fu_pos = fu[fu["any_qvc"]].sort_values(["exposure_id", "ecg_time"]).groupby("exposure_id").first().reset_index()
+    fu_pos = (
+        fu[fu["any_qvc"]].sort_values(["exposure_id", "ecg_time", "study_id"], kind="mergesort")
+        .drop_duplicates("exposure_id", keep="first")
+        .copy()
+    )
     fu_pos["days_to_qvc"] = (fu_pos["ecg_time"] - fu_pos["index_time"]).dt.total_seconds() / 86400.0
     fu_comp = fu.groupby("exposure_id").agg(
         new_qt_prolongation_text=("ev_qt_txt", "max"),
@@ -546,7 +552,11 @@ def assemble_arm_dataset(
     # 3. Baseline potassium within [index_time - 72h, index_time)
     km = d[["exposure_id", "hadm_id", "index_time"]].merge(k_labs, on="hadm_id", how="inner")
     km = km[(km["charttime"] < km["index_time"]) & (km["charttime"] >= km["index_time"] - pd.Timedelta(hours=72))]
-    k_last = km.sort_values(["exposure_id", "charttime"]).groupby("exposure_id")["k_abn"].last().rename("potassium_abnormal").reset_index()
+    k_last = (
+        km.sort_values(["exposure_id", "charttime"], kind="mergesort")
+        .drop_duplicates("exposure_id", keep="last")[["exposure_id", "k_abn"]]
+        .rename(columns={"k_abn": "potassium_abnormal"})
+    )
     d = d.merge(k_last, on="exposure_id", how="left")
     d["potassium_abnormal"] = d["potassium_abnormal"].fillna(0).astype(int)
 

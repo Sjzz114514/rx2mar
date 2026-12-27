@@ -1402,6 +1402,12 @@ class Rx2MarEngine:
         coh_link = pd.DataFrame(coh_link_dict)
         frames = []
 
+        def _norm_join_id(s: pd.Series) -> pd.Series:
+            if pd.api.types.is_object_dtype(s) or pd.api.types.is_string_dtype(s):
+                cleaned = s.map(lambda v: np.nan if pd.isna(v) or str(v).strip() == "" else str(v).strip())
+                return cleaned
+            return s
+
         # Raw prescription candidate table carrying drug, drug_type, route, prod_strength & L1 role
         rx_src = src.get("prescriptions")
         rx_link_src = src.get("prescriptions_link") if src.get("prescriptions_link") is not None else rx_src
@@ -1411,6 +1417,7 @@ class Rx2MarEngine:
                 c for c in ["stoptime", "drug", "route", "drug_type", "prod_strength"] if c in rx_link_src.columns
             ]
             rc = rx_link_src[keep_c].copy()
+            rc["pharmacy_id"] = _norm_join_id(rc["pharmacy_id"])
             rc = rc[rc["pharmacy_id"].notna()].copy()
             if not rc.empty:
                 rc["_lk_rx_start"] = pd.to_datetime(rc["starttime"])
@@ -1438,6 +1445,7 @@ class Rx2MarEngine:
         if ph_src_all is not None and not ph_src_all.empty and "pharmacy_id" in ph_src_all.columns and "route" in ph_src_all.columns:
             pkeep = ["hadm_id", "pharmacy_id"] + [c for c in ["entertime", "starttime", "stoptime", "route"] if c in ph_src_all.columns]
             pc = ph_src_all[pkeep].copy()
+            pc["pharmacy_id"] = _norm_join_id(pc["pharmacy_id"])
             pc = pc[pc["pharmacy_id"].notna()].copy()
             if not pc.empty:
                 et_c = pd.to_datetime(pc["entertime"]) if "entertime" in pc.columns else pd.Series(pd.NaT, index=pc.index)
@@ -1508,7 +1516,11 @@ class Rx2MarEngine:
                     # Permutation-invariant in-memory emar_detail grain dedup & header-conflict guard
                     dose_conflict_arr = np.zeros(len(e), dtype=bool)
                     all_routes_arr = np.full(len(e), "", dtype=object)
+                    if "pharmacy_id" in e.columns:
+                        e["pharmacy_id"] = _norm_join_id(e["pharmacy_id"])
                     if "emar_id" in e.columns and "emar_seq" in e.columns:
+                        e["emar_id"] = _norm_join_id(e["emar_id"])
+                        e["emar_seq"] = _norm_join_id(e["emar_seq"])
                         has_keys = e["emar_id"].notna() & e["emar_seq"].notna()
                         if has_keys.any() and e.loc[has_keys].duplicated(subset=["_rx2mar_cid", "drug", "emar_id", "emar_seq"]).any():
                             e_keyed = e.loc[has_keys].copy()
@@ -1644,7 +1656,8 @@ class Rx2MarEngine:
 
                         if rx_cand is not None and "pharmacy_id" in e.columns:
                             # Filter candidate prescription links STRICTLY per eMAR row BEFORE aggregating route & role
-                            cand_m = e[["_em_rid", "hadm_id", "pharmacy_id", "event_time"]].merge(
+                            e_ph = e.loc[e["pharmacy_id"].notna(), ["_em_rid", "hadm_id", "pharmacy_id", "event_time"]]
+                            cand_m = e_ph.merge(
                                 rx_cand, on=["hadm_id", "pharmacy_id"], how="inner"
                             )
                             if not cand_m.empty:
@@ -1705,7 +1718,8 @@ class Rx2MarEngine:
 
                         # In-memory pharmacy fallback when native & linked_rx routes are absent
                         if ph_cand is not None and "pharmacy_id" in e.columns:
-                            pm = e[["_em_rid", "hadm_id", "pharmacy_id", "event_time"]].merge(
+                            e_ph_fb = e.loc[e["pharmacy_id"].notna(), ["_em_rid", "hadm_id", "pharmacy_id", "event_time"]]
+                            pm = e_ph_fb.merge(
                                 ph_cand, on=["hadm_id", "pharmacy_id"], how="inner"
                             )
                             if not pm.empty:
@@ -1812,7 +1826,11 @@ class Rx2MarEngine:
             for req in ["hadm_id", "starttime", "amount"]:
                 if req not in icu_src.columns:
                     raise ValueError(f"In-memory inputevents DataFrame must contain '{req}'")
-            if stay_id_col is not None and "stay_id" in icu_src.columns:
+            if stay_id_col is not None:
+                if "stay_id" not in icu_src.columns:
+                    raise ValueError(
+                        "In-memory inputevents DataFrame must contain 'stay_id' when stay_id_col is specified"
+                    )
                 ic = icu_src.merge(coh_link, left_on=["hadm_id", "stay_id"], right_on=["_rx2mar_hadm", "_rx2mar_stay"], how="inner").copy()
             else:
                 ic = icu_src.merge(coh_link, left_on="hadm_id", right_on="_rx2mar_hadm", how="inner").copy()

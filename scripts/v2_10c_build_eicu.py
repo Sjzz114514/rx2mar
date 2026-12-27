@@ -1,6 +1,6 @@
 """
 rx2mar v2.0 Production Warehouse Builder — eICU-CRD (Supplementary Transportability Stress Test)
-Implements all senior-editor eICU safeguards:
+Core eICU-CRD cohort construction safeguards:
   1. Hospital-level audit across all 208 hospitals (recording exact medication & infusiondrug
      completeness per hospital — NOT blindly claiming 174 "active-interface" hospitals!).
   2. ICU-admission-aligned covariates (`age`, `is_male`, `base_cr`, `base_glu`, `base_k`, `base_mg`),

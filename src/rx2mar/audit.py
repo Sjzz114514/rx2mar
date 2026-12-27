@@ -454,7 +454,9 @@ def audit_timestamp_semantics(
             if n_exp_eval > 0:
                 post_exp_pct = round(100.0 * float((g.loc[me, "_t"] > g.loc[me, "_disch_t"]).mean()), 2)
 
-        if (
+        if n_vt == 0:
+            flag = "INSUFFICIENT_VALID_TIMESTAMPS"
+        elif (
             np.isfinite(exact_hr_pct) and exact_hr_pct >= 50.0
             and ((np.isfinite(post_disch_pct) and post_disch_pct >= 20.0) or (np.isfinite(post_stop_pct) and post_stop_pct >= 50.0))
         ):

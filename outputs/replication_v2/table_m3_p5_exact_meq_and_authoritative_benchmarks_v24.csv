@@ -8,9 +8,9 @@ R4 (AIPW-RF B-A),28d Mortality AIPW_RFReg_5fold (Contrast_B_minus_A),pp,-1.38,-3
 R4 (AIPW-RF C-A),28d Mortality AIPW_RFReg_5fold (Contrast_Cmatched_minus_A),pp,-0.72,-1.49,0.09,2000,2000,False,1.49,,,,,True,True,False,CI_Spans_0 (95% CI containment bound = 1.4900 pp)
 R5,30d Mortality Cox log-HR (C - A),log-HR,-0.0263,-0.0907,0.0341,1000,998,False,0.0907,1.0949,True,True,True,True,True,True,No_Detectable_Drift_Within_Factor_1.10
 R6,"28d Mortality Landmark Cox log-HR (Alb<3.0, C - A)",log-HR,0.0268,-0.5619,0.8707,1000,1000,False,0.8707,2.3886,False,False,False,True,True,True,Uncertain_Wide_CI_Exceeds_Factor_1.25
-R10 (Common BaseECG),"28d QTc Cox log-HR (Strict_Common_BaseECG, C - A)",log-HR,-0.0244,-0.2149,0.1471,1000,1000,False,0.2149,1.2397,False,False,True,True,True,True,No_Detectable_Drift_Within_Factor_1.25_Only
-R10 (Union All BaseECG),"28d QTc Cox log-HR (Union_All_BaseECG, C - A)",log-HR,-0.013,-0.3055,0.2884,1000,1000,False,0.3055,1.3573,False,False,False,True,True,True,Uncertain_Wide_CI_Exceeds_Factor_1.25
-R10 (Union Base+Fu ECG),"28d QTc Cox log-HR (Union_BaseAndFuECG, C - A)",log-HR,0.1487,-0.115,0.4113,1000,1000,False,0.4113,1.5088,False,False,False,True,True,True,Uncertain_Wide_CI_Exceeds_Factor_1.25
+R10 (Common BaseECG),"28d QTc Cox log-HR (Strict_Common_BaseECG, C - A)",log-HR,-0.0248,-0.2027,0.1383,1000,1000,False,0.2027,1.2247,False,False,True,True,True,True,No_Detectable_Drift_Within_Factor_1.25_Only
+R10 (Union All BaseECG),"28d QTc Cox log-HR (Union_All_BaseECG, C - A)",log-HR,-0.0132,-0.3233,0.3039,1000,1000,False,0.3233,1.3817,False,False,False,True,True,True,Uncertain_Wide_CI_Exceeds_Factor_1.25
+R10 (Union Base+Fu ECG),"28d QTc Cox log-HR (Union_BaseAndFuECG, C - A)",log-HR,0.1486,-0.0933,0.432,1000,1000,False,0.432,1.5403,False,False,False,True,True,True,Uncertain_Wide_CI_Exceeds_Factor_1.25
 NR3-2 (M4 C-A_author),7d Delirium OW log-OR (C - A_author),log-OR,0.0228,-0.0492,0.097,1000,1000,False,0.097,1.1019,False,False,True,True,True,False,No_Detectable_Drift_Within_Factor_1.25_Only
 NR3-2 (M4 C_strict-C),7d Delirium OW log-OR (C_strict - C),log-OR,0.0084,0.0012,0.0156,1000,1000,True,0.0156,1.0158,True,True,True,True,True,False,Detectable_Drift_AND_Within_Factor_1.10
 NR3-2 (M4 C-D_RxOnly),7d Delirium OW log-OR (C - D_RxOnly),log-OR,-0.0163,-0.0894,0.0577,1000,1000,False,0.0894,1.0935,True,True,True,True,True,False,No_Detectable_Drift_Within_Factor_1.10

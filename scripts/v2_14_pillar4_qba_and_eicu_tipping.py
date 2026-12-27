@@ -2,7 +2,7 @@
 Pillar 4 — Patient-Disjoint Temporal-Masked QBA Validation (MIMIC-IV 2017-2019 -> 2020-2022)
 + Exploratory Transportability Stress Tests & Mandatory Tipping-Point Grids (Low-eMAR <=2013 MIMIC-IV & eICU-CRD).
 
-Implements EVERY senior-editor methodological requirement:
+Methodological safeguards implemented:
   1. Strict patient-disjoint temporal split (`emar_2017_2019` train vs `emar_2020_2022` masked holdout,
      explicitly dropping cross-period patients and ambiguous span stays; ZERO subsampling!).
   2. ALL 5 required QBA comparators:
