@@ -1149,7 +1149,7 @@ def make_fig_s1_prisma() -> None:
 
     _rbox(ax, 57.5, 73.5, 40.5, 10.0, "#F8FAFC", C_GRAY, lw=1.0, rad=0.8)
     ax.text(77.75, 80.4, "Negative-control & sensitivity checks", ha="center", va="center", fontsize=8.2, fontweight="bold", color=C_DARK)
-    ax.text(77.75, 76.5, "• PMC 'code availability' w/o host: 0 / 174 missed\n• Non-PMC PubMed: 940 → 933 uniq. → 155 elig. (145 FT, 0/11 reconciled)", ha="center", va="center", fontsize=6.35, color=C_SLATE, linespacing=1.32)
+    ax.text(77.75, 76.5, "• PMC 'code availability' w/o host: 0 / 174 missed\n• Non-PMC PubMed: 940 → 933 uniq. → 155 elig. (146 FT, 0/11 reconciled)", ha="center", va="center", fontsize=6.35, color=C_SLATE, linespacing=1.32)
     _arrow(ax, 57.5, 78.5, 51.0, 78.5, C_GRAY, lw=1.1, ls="--", ms=9)
 
     _rbox(ax, 9.0, 62.5, 42.0, 7.2, "white", C_SLATE, lw=1.2, rad=0.7)
