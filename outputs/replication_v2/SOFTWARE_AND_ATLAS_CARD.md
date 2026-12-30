@@ -1,4 +1,4 @@
-# Software Card and 708-Drug Formulary Atlas Datasheet: `rx2mar` v2.1.4
+# Software Card and 708-Entry Formulary Risk Atlas Datasheet: `rx2mar` v2.1.4
 
 Prepared in accordance with transparent software-card and dataset-datasheet documentation standards for *Unreconciled medication orders and unverified eMAR pipelines distort clinical AI and EHR studies*.
 
@@ -19,7 +19,7 @@ Prepared in accordance with transparent software-card and dataset-datasheet docu
 ## 2. Intended Use and Out-of-Scope Boundaries
 
 - **Intended Use:**
-  1. Pre-modeling formulary triage (`screen_drug_risk`) using the bundled offline 708-drug risk atlas.
+  1. Pre-modeling formulary triage (`screen_drug_risk`) using the bundled offline 708-entry formulary risk atlas.
   2. Status-cleaned, multichannel inpatient medication extraction (`extract_events`, `reconcile_cohort`) with era, nontherapeutic quarantine, administration-aligned route, and exit-boundary safeguards.
   3. Automated vendor timestamp-semantics diagnostics (`audit_timestamp_semantics`) and cohort-level ascertainment QC (`audit_exposure`: `p_pos`, *r*1, *r*2, Cohen κ, route QC tier, and calendar-era warnings).
   4. Secondary tipping-point sensitivity scenarios (`rx2mar.qba`) when bedside administration logs are unavailable.
@@ -31,7 +31,7 @@ Prepared in accordance with transparent software-card and dataset-datasheet docu
 
 ---
 
-## 3. Bundled 708-Drug Formulary Risk Atlas Datasheet
+## 3. Bundled 708-Entry Formulary Risk Atlas Datasheet
 
 - **Provenance and Privacy:** Derived strictly from aggregate summary counts on HIPAA Safe Harbor–deidentified MIMIC-IV v3.1 (`152,394` post-rollout adult admissions, `adm_yr_lo ≥ 2017`, `[-6, 24)`-h window; inclusive exit ≥24 h) with partial cross-vendor NWICU v0.1.0 matching (`340` *r*1-matched and `333` *r*2-matched entries across `56,492` admissions). Contains **zero** patient-level records.
 - **Curation and Route Resolution (`formulary_risk_atlas_v214.csv`):** From 728 initial standardized entries, 20 nontherapeutic items were removed during quarantine, yielding 708 adjudicated entries across 541 parent ingredients (270 Tier 1–2 entries with *N* ≥ 385 across 240 parent clusters; 438 descriptive Tier-3 entries). Across 708 entries, 213 multi-route entries remain native-only, 467 single-route entries receive transparent single-route completion, and 28 carry default-off optional clinical priors targeting generic parenteral routes—reducing entries with nonzero unresolved routes from 442/708 to 190/708 in MIMIC-IV and from 48 (47 after single-route completion) to 19 under optional priors in NWICU.
